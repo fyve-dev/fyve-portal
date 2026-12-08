@@ -1,0 +1,235 @@
+"use server";
+
+import { randomUUID } from "node:crypto";
+import { hashPassword } from "better-auth/crypto";
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { audit } from "./audit";
+import { requireAdmin } from "./dal";
+import type { ActionResult } from "./documents-actions";
+import { prisma } from "./prisma";
+
+const username = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .regex(/^[a-z0-9._]{3,32}$/, "Usuario: 3 a 32 caracteres; solo letras, números, punto o guion bajo");
+const password = z.string().min(8, "La contraseña debe tener al menos 8 caracteres").max(128);
+const role = z.enum(["admin", "employee"]);
+const optionalText = z
+  .string()
+  .trim()
+  .max(120)
+  .transform((s) => s || null);
+
+const createSchema = z.object({
+  name: z.string().trim().min(2, "Escribe el nombre").max(120),
+  username,
+  password,
+  jobTitle: optionalText,
+  role,
+});
+
+function fail(e: unknown): { ok: false; error: string } {
+  return { ok: false, error: e instanceof Error ? e.message : "Error inesperado" };
+}
+
+export async function createUser(input: z.input<typeof createSchema>): Promise<ActionResult<{ id: string }>> {
+  const parsed = createSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
+  try {
+    const admin = await requireAdmin();
+    const d = parsed.data;
+    if (await prisma.user.findUnique({ where: { username: d.username } }))
+      return { ok: false, error: `El usuario “${d.username}” ya existe` };
+
+    const id = randomUUID();
+    await prisma.$transaction(async (tx) => {
+      await tx.user.create({
+        data: {
+          id,
+          name: d.name,
+          username: d.username,
+          displayUsername: d.username,
+          email: `${d.username}@usuarios.fyve.local`, // Better Auth requiere email; no se usa
+          emailVerified: true,
+          role: d.role,
+          jobTitle: d.jobTitle,
+          accounts: {
+            create: { id: randomUUID(), accountId: id, providerId: "credential", password: await hashPassword(d.password) },
+          },
+        },
+      });
+      await audit(
+        {
+          userId: admin.id,
+          action: "user.create",
+          entity: "User",
+          entityId: id,
+          summary: `Creó al usuario ${d.username} (${d.role === "admin" ? "administrador" : "empleado"})`,
+          after: { name: d.name, username: d.username, role: d.role, jobTitle: d.jobTitle },
+        },
+        tx,
+      );
+    });
+    revalidatePath("/admin/usuarios");
+    return { ok: true, data: { id } };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+const updateSchema = z.object({
+  userId: z.string().min(1),
+  name: z.string().trim().min(2).max(120),
+  jobTitle: optionalText,
+  role,
+});
+
+export async function updateUser(input: z.input<typeof updateSchema>): Promise<ActionResult> {
+  const parsed = updateSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
+  try {
+    const admin = await requireAdmin();
+    const { userId, ...data } = parsed.data;
+    const before = await prisma.user.findUnique({ where: { id: userId } });
+    if (!before) return { ok: false, error: "Usuario no encontrado" };
+    if (userId === admin.id && data.role !== "admin")
+      return { ok: false, error: "No puedes quitarte el rol de administrador a ti mismo" };
+
+    await prisma.$transaction(async (tx) => {
+      await tx.user.update({ where: { id: userId }, data });
+      // Si cambia el rol, cerrar sesiones para que tome efecto de inmediato.
+      if (before.role !== data.role) await tx.session.deleteMany({ where: { userId } });
+      await audit(
+        {
+          userId: admin.id,
+          action: "user.update",
+          entity: "User",
+          entityId: userId,
+          summary: `Editó al usuario ${before.username}`,
+          before: { name: before.name, jobTitle: before.jobTitle, role: before.role },
+          after: data,
+        },
+        tx,
+      );
+    });
+    revalidatePath("/admin/usuarios", "layout");
+    return { ok: true };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function resetPassword(input: { userId: string; password: string }): Promise<ActionResult> {
+  const pw = password.safeParse(input.password);
+  if (!pw.success) return { ok: false, error: pw.error.issues[0].message };
+  try {
+    const admin = await requireAdmin();
+    const user = await prisma.user.findUnique({ where: { id: input.userId } });
+    if (!user) return { ok: false, error: "Usuario no encontrado" };
+    const hash = await hashPassword(pw.data);
+    await prisma.$transaction(async (tx) => {
+      const updated = await tx.account.updateMany({
+        where: { userId: user.id, providerId: "credential" },
+        data: { password: hash },
+      });
+      if (updated.count === 0) {
+        await tx.account.create({
+          data: { id: randomUUID(), accountId: user.id, providerId: "credential", userId: user.id, password: hash },
+        });
+      }
+      if (user.id !== admin.id) await tx.session.deleteMany({ where: { userId: user.id } });
+      await audit(
+        { userId: admin.id, action: "user.reset_password", entity: "User", entityId: user.id, summary: `Cambió la contraseña de ${user.username}` },
+        tx,
+      );
+    });
+    return { ok: true };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function setUserActive(input: { userId: string; active: boolean }): Promise<ActionResult> {
+  try {
+    const admin = await requireAdmin();
+    if (input.userId === admin.id) return { ok: false, error: "No puedes desactivar tu propia cuenta" };
+    const user = await prisma.user.findUnique({ where: { id: input.userId } });
+    if (!user) return { ok: false, error: "Usuario no encontrado" };
+    await prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: user.id },
+        data: { banned: !input.active, banReason: input.active ? null : "Cuenta desactivada por el administrador" },
+      });
+      if (!input.active) await tx.session.deleteMany({ where: { userId: user.id } });
+      await audit(
+        {
+          userId: admin.id,
+          action: input.active ? "user.activate" : "user.deactivate",
+          entity: "User",
+          entityId: user.id,
+          summary: `${input.active ? "Reactivó" : "Desactivó"} al usuario ${user.username}`,
+        },
+        tx,
+      );
+    });
+    revalidatePath("/admin/usuarios", "layout");
+    return { ok: true };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+const accessRow = z.object({
+  moduleId: z.string().min(1),
+  canView: z.boolean(),
+  canUploadDocs: z.boolean(),
+  canSubmitForms: z.boolean(),
+  canSignAsInspector: z.boolean(),
+  canApprove: z.boolean(),
+});
+const accessSchema = z.object({ userId: z.string().min(1), rows: z.array(accessRow).max(100) });
+
+/** Reemplaza la matriz de permisos del usuario. Una fila sin canView = sin acceso. */
+export async function saveModuleAccess(input: z.input<typeof accessSchema>): Promise<ActionResult> {
+  const parsed = accessSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "Datos inválidos" };
+  try {
+    const admin = await requireAdmin();
+    const { userId, rows } = parsed.data;
+    const user = await prisma.user.findUnique({ where: { id: userId } });
+    if (!user) return { ok: false, error: "Usuario no encontrado" };
+    const before = await prisma.moduleAccess.findMany({ where: { userId } });
+
+    // Sin "ver", ningún otro permiso aplica.
+    const granted = rows.filter((r) => r.canView);
+    await prisma.$transaction(async (tx) => {
+      await tx.moduleAccess.deleteMany({ where: { userId } });
+      if (granted.length) await tx.moduleAccess.createMany({ data: granted.map((r) => ({ ...r, userId })) });
+      await audit(
+        {
+          userId: admin.id,
+          action: "user.update_access",
+          entity: "User",
+          entityId: userId,
+          summary: `Actualizó los permisos de ${user.username} (${granted.length} módulos)`,
+          before: before.map((r) => ({
+            moduleId: r.moduleId,
+            canView: r.canView,
+            canUploadDocs: r.canUploadDocs,
+            canSubmitForms: r.canSubmitForms,
+            canSignAsInspector: r.canSignAsInspector,
+            canApprove: r.canApprove,
+          })),
+          after: granted,
+        },
+        tx,
+      );
+    });
+    revalidatePath("/admin/usuarios", "layout");
+    return { ok: true };
+  } catch (e) {
+    return fail(e);
+  }
+}
