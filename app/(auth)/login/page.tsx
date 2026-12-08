@@ -1,10 +1,15 @@
 import Image from "next/image";
+import { redirect } from "next/navigation";
 import { Suspense } from "react";
+import { getSessionUser } from "@/lib/dal";
 import { LoginForm } from "./login-form";
 
 export const metadata = { title: "Iniciar sesión" };
 
-export default function LoginPage() {
+export default async function LoginPage() {
+  // Sesión válida (no solo una cookie) → al portal.
+  if (await getSessionUser()) redirect("/");
+
   return (
     <main className="flex min-h-dvh items-center justify-center px-4 py-12">
       <div className="w-full max-w-sm">

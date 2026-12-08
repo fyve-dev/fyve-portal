@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils";
 import Link from "next/link";
-import type { ComponentProps } from "react";
+import { Children, isValidElement, type ComponentProps, type ReactNode } from "react";
 import { Spinner } from "./spinner";
 
 const variants = {
@@ -64,11 +64,15 @@ export function Button({
   );
 }
 
-/** Sustituye el primer icono por el spinner; si no hay icono, lo antepone. */
-function LoadingContent({ children }: { children: React.ReactNode }) {
-  const arr = Array.isArray(children) ? children : [children];
+/**
+ * Sustituye el icono inicial por el spinner; si no hay icono, lo antepone.
+ * Solo cuenta como icono un componente (p. ej. lucide) — nunca un elemento HTML
+ * como <span>, que puede llevar texto (p. ej. "Subiendo… 40%").
+ */
+function LoadingContent({ children }: { children: ReactNode }) {
+  const arr = Children.toArray(children);
   const [first, ...rest] = arr;
-  const firstIsIcon = typeof first === "object" && first !== null && !Array.isArray(first);
+  const firstIsIcon = isValidElement(first) && typeof first.type !== "string";
   return (
     <>
       <Spinner className="size-4" />

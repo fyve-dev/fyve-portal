@@ -8,9 +8,14 @@ export const BLOB_ACCESS: "public" | "private" = process.env.NEXT_PUBLIC_BLOB_AC
 
 export const MAX_UPLOAD_BYTES = 100 * 1024 * 1024; // 100 MB
 
+/** Tipos permitidos. Lista explícita: nada de image/* (incluiría SVG) ni HTML. */
 export const ALLOWED_CONTENT_TYPES = [
   "application/pdf",
-  "image/*",
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+  "image/gif",
+  "image/heic",
   "application/msword",
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   "application/vnd.ms-excel",
@@ -34,3 +39,14 @@ export function isOwnBlobUrl(url: string) {
     return false;
   }
 }
+
+/**
+ * Tipos que se pueden mostrar en el navegador ("Abrir") sin riesgo de ejecutar scripts.
+ * Todo lo demás se fuerza a descarga.
+ */
+export const INLINE_SAFE_TYPES = new Set(["application/pdf", "image/png", "image/jpeg", "image/webp", "image/gif"]);
+
+/** Normaliza "application/pdf; charset=…" → "application/pdf". */
+export const baseContentType = (ct: string | null | undefined) => (ct ?? "").split(";")[0].trim().toLowerCase();
+
+export const isAllowedContentType = (ct: string) => ALLOWED_CONTENT_TYPES.includes(baseContentType(ct));

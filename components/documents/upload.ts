@@ -3,13 +3,8 @@
 import { upload } from "@vercel/blob/client";
 import { BLOB_ACCESS } from "@/lib/blob";
 
-export type UploadedFile = {
-  url: string;
-  pathname: string;
-  fileName: string;
-  size: number;
-  mimeType: string;
-};
+/** Lo único que el servidor acepta del cliente; el resto lo verifica en Blob. */
+export type UploadedFile = { url: string; fileName: string };
 
 function safeName(name: string) {
   return name
@@ -32,11 +27,5 @@ export async function uploadDocumentFile(
     multipart: file.size > 8 * 1024 * 1024,
     onUploadProgress: (p) => opts.onProgress?.(p.percentage),
   });
-  return {
-    url: blob.url,
-    pathname: blob.pathname,
-    fileName: file.name,
-    size: file.size,
-    mimeType: file.type || blob.contentType || "application/octet-stream",
-  };
+  return { url: blob.url, fileName: file.name };
 }

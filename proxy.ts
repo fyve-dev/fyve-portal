@@ -9,9 +9,9 @@ export function proxy(request: NextRequest) {
   const hasSession = Boolean(getSessionCookie(request));
   const { pathname, search } = request.nextUrl;
 
-  if (pathname === "/login") {
-    return hasSession ? NextResponse.redirect(new URL("/", request.url)) : NextResponse.next();
-  }
+  // /login siempre pasa: una cookie presente puede ser de una sesión ya revocada.
+  // La página de login verifica la sesión real y redirige si es válida.
+  if (pathname === "/login") return NextResponse.next();
   if (!hasSession) {
     const url = new URL("/login", request.url);
     if (pathname !== "/") url.searchParams.set("next", pathname + search);

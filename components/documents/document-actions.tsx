@@ -45,7 +45,7 @@ export function NewVersionButton({
       const uploaded = await uploadDocumentFile(file, { moduleId, moduleNumber, onProgress: setProgress });
       const res = await addDocumentVersion({ documentId, changeNotes: notes, file: uploaded });
       if (!res.ok) throw new Error(res.error);
-      toast.success(`Versión ${nextVersion} publicada`);
+      toast.success(`Versión ${res.data?.version ?? nextVersion} publicada`);
       setProgress(null);
       setOpen(false);
       setFile(null);

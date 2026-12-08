@@ -1,22 +1,51 @@
 "use server";
 
+import { head } from "@vercel/blob";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { DocumentStatus, DocumentType } from "@prisma/client";
 import { audit } from "./audit";
-import { isOwnBlobUrl } from "./blob";
+import { baseContentType, isAllowedContentType, isOwnBlobUrl } from "./blob";
 import { getModulePerms, requireUser } from "./dal";
 import { prisma } from "./prisma";
 
 export type ActionResult<T = undefined> = { ok: true; data?: T } | { ok: false; error: string };
 
+/**
+ * Del cliente solo aceptamos la URL y el nombre original para mostrar.
+ * Ruta, tamaño y tipo se leen de Blob en el servidor (verifyUploadedFile).
+ */
 const fileSchema = z.object({
   url: z.url().refine(isOwnBlobUrl, "Archivo inválido"),
-  pathname: z.string().min(1),
-  fileName: z.string().min(1).max(255),
-  size: z.number().int().nonnegative(),
-  mimeType: z.string().max(200).default("application/octet-stream"),
+  fileName: z.string().trim().min(1).max(255),
 });
+
+type VerifiedFile = { url: string; pathname: string; fileName: string; size: number; mimeType: string };
+
+/**
+ * Verifica en Blob que el archivo exista, que se haya subido a la carpeta del módulo destino
+ * (docs/<número>/…) y que no esté ya registrado en otro documento. Así nadie puede "mover"
+ * a un módulo propio un archivo de otro módulo al que no tiene acceso.
+ */
+async function verifyUploadedFile(file: z.infer<typeof fileSchema>, moduleId: string): Promise<VerifiedFile> {
+  const mod = await prisma.module.findUnique({ where: { id: moduleId }, select: { number: true } });
+  if (!mod) throw new Error("Módulo no encontrado");
+
+  let meta;
+  try {
+    meta = await head(file.url);
+  } catch {
+    throw new Error("No se encontró el archivo subido. Intenta de nuevo.");
+  }
+  if (!meta.pathname.startsWith(`docs/${mod.number}/`)) throw new Error("El archivo no pertenece a este módulo.");
+  const mimeType = baseContentType(meta.contentType);
+  if (!isAllowedContentType(mimeType)) throw new Error("Tipo de archivo no permitido.");
+
+  const taken = await prisma.documentVersion.findFirst({ where: { blobUrl: meta.url }, select: { id: true } });
+  if (taken) throw new Error("Este archivo ya está registrado en otro documento.");
+
+  return { url: meta.url, pathname: meta.pathname, fileName: file.fileName, size: meta.size, mimeType };
+}
 
 const metaSchema = z.object({
   code: z
@@ -57,9 +86,10 @@ const createSchema = metaSchema.extend({
 export async function createDocument(input: z.input<typeof createSchema>): Promise<ActionResult<{ id: string }>> {
   const parsed = createSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Datos inválidos" };
-  const { moduleId, file, ...meta } = parsed.data;
+  const { moduleId, file: uploaded, ...meta } = parsed.data;
   try {
     const user = await requireUploadPerm(moduleId);
+    const file = await verifyUploadedFile(uploaded, moduleId);
     const doc = await prisma.$transaction(async (tx) => {
       const doc = await tx.document.create({
         data: { ...meta, moduleId, createdById: user.id },
@@ -107,15 +137,20 @@ const versionSchema = z.object({
   file: fileSchema,
 });
 
-export async function addDocumentVersion(input: z.input<typeof versionSchema>): Promise<ActionResult> {
+export async function addDocumentVersion(input: z.input<typeof versionSchema>): Promise<ActionResult<{ version: number }>> {
   const parsed = versionSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Datos inválidos" };
-  const { documentId, changeNotes, file } = parsed.data;
+  const { documentId, changeNotes } = parsed.data;
   try {
     const doc = await prisma.document.findUnique({ where: { id: documentId } });
     if (!doc) return { ok: false, error: "Documento no encontrado" };
     const user = await requireUploadPerm(doc.moduleId);
-    await prisma.$transaction(async (tx) => {
+    const file = await verifyUploadedFile(parsed.data.file, doc.moduleId);
+
+    const version = await prisma.$transaction(async (tx) => {
+      // Bloquea la fila del documento: dos publicaciones simultáneas se serializan
+      // y cada una obtiene su propio número de versión.
+      await tx.$queryRaw`SELECT id FROM "document" WHERE id = ${documentId} FOR UPDATE`;
       const last = await tx.documentVersion.aggregate({ where: { documentId }, _max: { version: true } });
       const version = (last._max.version ?? 0) + 1;
       const v = await tx.documentVersion.create({
@@ -143,9 +178,10 @@ export async function addDocumentVersion(input: z.input<typeof versionSchema>): 
         },
         tx,
       );
+      return version;
     });
     await moduleRevalidate(doc.moduleId);
-    return { ok: true };
+    return { ok: true, data: { version } };
   } catch (e) {
     return { ok: false, error: (e as Error).message };
   }

@@ -121,14 +121,16 @@ export async function updateUser(input: z.input<typeof updateSchema>): Promise<A
   }
 }
 
-export async function resetPassword(input: { userId: string; password: string }): Promise<ActionResult> {
-  const pw = password.safeParse(input.password);
-  if (!pw.success) return { ok: false, error: pw.error.issues[0].message };
+const resetSchema = z.object({ userId: z.string().min(1).max(100), password });
+
+export async function resetPassword(input: z.input<typeof resetSchema>): Promise<ActionResult> {
+  const parsed = resetSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
   try {
     const admin = await requireAdmin();
-    const user = await prisma.user.findUnique({ where: { id: input.userId } });
+    const user = await prisma.user.findUnique({ where: { id: parsed.data.userId } });
     if (!user) return { ok: false, error: "Usuario no encontrado" };
-    const hash = await hashPassword(pw.data);
+    const hash = await hashPassword(parsed.data.password);
     await prisma.$transaction(async (tx) => {
       const updated = await tx.account.updateMany({
         where: { userId: user.id, providerId: "credential" },
@@ -151,7 +153,12 @@ export async function resetPassword(input: { userId: string; password: string })
   }
 }
 
-export async function setUserActive(input: { userId: string; active: boolean }): Promise<ActionResult> {
+const activeSchema = z.object({ userId: z.string().min(1).max(100), active: z.boolean() });
+
+export async function setUserActive(raw: z.input<typeof activeSchema>): Promise<ActionResult> {
+  const parsed = activeSchema.safeParse(raw);
+  if (!parsed.success) return { ok: false, error: "Datos inválidos" };
+  const input = parsed.data;
   try {
     const admin = await requireAdmin();
     if (input.userId === admin.id) return { ok: false, error: "No puedes desactivar tu propia cuenta" };
