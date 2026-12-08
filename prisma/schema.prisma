@@ -1,0 +1,208 @@
+// FYVE Portal — Prisma v6 schema
+// Auth tables (User, Session, Account, Verification) follow Better Auth's
+// model + username and admin plugins. Do not rename their fields.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DATABASE_URL_UNPOOLED")
+}
+
+// ───────────────────────── Auth (Better Auth) ─────────────────────────
+
+model User {
+  id              String    @id
+  name            String
+  email           String    @unique
+  emailVerified   Boolean   @default(false)
+  image           String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  // username plugin
+  username        String?   @unique
+  displayUsername String?
+  // admin plugin — role: "admin" | "employee"; banned = cuenta desactivada
+  role            String    @default("employee")
+  banned          Boolean?  @default(false)
+  banReason       String?
+  banExpires      DateTime?
+  // app fields
+  jobTitle        String?
+
+  sessions         Session[]
+  accounts         Account[]
+  moduleAccess     ModuleAccess[]
+  documentVersions DocumentVersion[]
+  documents        Document[]
+  auditLogs        AuditLog[]
+
+  @@map("user")
+}
+
+model Session {
+  id             String   @id
+  expiresAt      DateTime
+  token          String   @unique
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  ipAddress      String?
+  userAgent      String?
+  userId         String
+  impersonatedBy String?
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("session")
+}
+
+model Account {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@index([userId])
+  @@map("account")
+}
+
+model Verification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+  @@map("verification")
+}
+
+// ───────────────────────── Módulos y permisos ─────────────────────────
+
+model Module {
+  id        String   @id @default(cuid())
+  number    String   @unique // "01".."20"
+  slug      String   @unique // "01-control-documental"
+  name      String
+  order     Int
+  createdAt DateTime @default(now())
+
+  access    ModuleAccess[]
+  documents Document[]
+
+  @@map("module")
+}
+
+/// Permisos de un empleado sobre un módulo. Los administradores no necesitan filas aquí.
+model ModuleAccess {
+  id                 String  @id @default(cuid())
+  userId             String
+  moduleId           String
+  canView            Boolean @default(true)
+  canUploadDocs      Boolean @default(false)
+  canSubmitForms     Boolean @default(false)
+  canSignAsInspector Boolean @default(false)
+  canApprove         Boolean @default(false) // firma de Director General
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  module Module @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, moduleId])
+  @@index([moduleId])
+  @@map("module_access")
+}
+
+// ───────────────────────── Documentos ─────────────────────────
+
+enum DocumentType {
+  MANUAL
+  PROCEDIMIENTO
+  FICHA_TECNICA
+  LISTA
+  FORMATO
+  REGISTRO
+  OTRO
+}
+
+enum DocumentStatus {
+  VIGENTE
+  EN_REVISION
+  OBSOLETO
+}
+
+model Document {
+  id               String         @id @default(cuid())
+  moduleId         String
+  code             String?        // PCAL-17, FCAL-03, FT-…
+  title            String
+  description      String?
+  type             DocumentType   @default(OTRO)
+  status           DocumentStatus @default(VIGENTE)
+  currentVersionId String?        @unique
+  createdById      String
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  module         Module            @relation(fields: [moduleId], references: [id], onDelete: Restrict)
+  createdBy      User              @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  versions       DocumentVersion[] @relation("DocumentVersions")
+  currentVersion DocumentVersion?  @relation("CurrentVersion", fields: [currentVersionId], references: [id], onDelete: SetNull)
+
+  @@index([moduleId, status])
+  @@map("document")
+}
+
+model DocumentVersion {
+  id           String   @id @default(cuid())
+  documentId   String
+  version      Int
+  blobUrl      String
+  pathname     String
+  fileName     String
+  size         Int
+  mimeType     String
+  changeNotes  String?
+  uploadedById String
+  createdAt    DateTime @default(now())
+
+  document   Document  @relation("DocumentVersions", fields: [documentId], references: [id], onDelete: Cascade)
+  uploadedBy User      @relation(fields: [uploadedById], references: [id], onDelete: Restrict)
+  currentOf  Document? @relation("CurrentVersion")
+
+  @@unique([documentId, version])
+  @@map("document_version")
+}
+
+// ───────────────────────── Auditoría ─────────────────────────
+
+model AuditLog {
+  id       String   @id @default(cuid())
+  userId   String?
+  action   String   // "document.create", "user.update_access", …
+  entity   String   // "Document", "User", …
+  entityId String?
+  summary  String?
+  before   Json?
+  after    Json?
+  at       DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([entity, entityId])
+  @@index([at])
+  @@map("audit_log")
+}
