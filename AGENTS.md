@@ -35,9 +35,10 @@ Internal quality-management portal for **Frutas y Verduras Exclusivas (FYVE)**, 
 Employees use the portal mostly **on an iPad** (portrait and landscape, touch, often on the warehouse floor). The client wants the easiest, fastest possible flow. Desktop must keep working, but **design for the finger first**.
 - **Touch targets ≥ 44 px** (`Button` md = 44, lg = 56; inputs 48). Primary actions 48–56 px. ≥ 8 px between targets. Never ship a tappable thing smaller than 44 px (icon buttons use `size="icon"`).
 - **Type**: body 17 px. Inputs ≥ 16 px (smaller makes iOS Safari zoom in). Nothing smaller than 13 px.
-- **Big icons, few taps**: every module has an icon (`lib/module-icons.ts`); Home shows big tiles. Any module ≤ 2 taps from Home. Every sub-page uses `PageHeader backHref` (big back pill).
+- **Sidebar** (`components/shell/*`): just Inicio · Formularios (`/formularios`) · Módulos (`/modulos`) + Administración; the lists live on those pages (loaders in `lib/explorer.ts`), not in the sidebar. On `lg` it collapses to an icon rail (cookie `fyve-sidebar`, read in `app/(portal)/layout.tsx`); style collapsed state with `RAIL` classes from `components/shell/rail.ts`, never from a `"use client"` module.
+- **Big icons, few taps**: every module has an icon (`lib/module-icons.ts`); Home is a launcher: big cards for Formularios and Módulos (+ admin cards for Usuarios, Productos, Proveedores). Any module ≤ 2 taps from Home. Every sub-page uses `PageHeader backHref` (big back pill).
 - **No hover-only affordances** — hover is a bonus; anything important is visible without it. Press feedback on pointer-down (`.pressable`), spinner on every async action.
-- **Search everywhere it helps**: instant, accent-insensitive (`normalize` in `lib/utils.ts`), match code + title. Global search lives on Home.
+- **Search everywhere it helps**: instant, accent-insensitive (`normalize` in `lib/utils.ts`), match code + title. Global search (modules + documents) lives on `/modulos`.
 - **Choosing values**: ≤ 5 options → `SegmentedControl` / big buttons (Sí/No, Cumple/No cumple), not dropdowns. Long lists/catalogs (> 7) → `SearchSelect` (searchable sheet). Native `<select>` only for short, rarely used admin options.
 - **Forms (registros)** must fit one iPad screen **without scrolling**: split long formats into steps with a sticky bottom bar (Anterior · Siguiente · Guardar). Prefill everything known (date/time now, current user, shift, last-used values). Right keyboard: `inputMode="decimal"` for temperatures/ppm, `"numeric"` for quantities; `autoCapitalize="none" autoCorrect="off"` for codes/usernames. Signature pad full-width. Validate inline, next to the field.
 - **Spacing & responsiveness**: nothing touches the screen edge. Page gutters come from the portal layout (`px-5 sm:px-8 lg:px-10 xl:px-14`); cards use `p-4 sm:p-5` (or more), list rows `px-4 sm:px-5`, dialogs `p-5 sm:p-7`. No negative margins that pull content toward the edge. Every layout must work from 375 px (phone) through iPad portrait/landscape to desktop — wrap or stack instead of overflowing.
@@ -46,12 +47,21 @@ Employees use the portal mostly **on an iPad** (portrait and landscape, touch, o
 
 ## Domain model
 - 20 numbered **modules** (`lib/modules.ts`, seeded) — keep the numbering "01".."20".
-- Roles: `admin` (sees everything, manages users) and `employee`. Employees get per-module rights in `ModuleAccess`: `canView`, `canUploadDocs`, `canSubmitForms`, `canSignAsInspector`, `canApprove` (Director General).
+- Roles: `admin` (sees everything, manages users) and `employee`. Employees get independent Ver, Documentos and Formularios checkboxes (`lib/module-access.ts`). Selecting either write permission automatically enables Ver; disabling Ver clears both. `ModuleAccess` stores `canView`, `canUploadDocs`, `canSubmitForms`; `canSignAsInspector` / `canApprove` are retained as legacy data and never authorize actions. Only admins may annul records. No schema migration is required for this simplification.
 - Auth: Better Auth (`lib/auth.ts`) with `username` + `admin` plugins, **username + password**, no public sign-up. Usernames: `[a-z0-9._]{3,32}` (the plugin rejects hyphens). Email is a placeholder `<username>@usuarios.fyve.local`. "Deactivate" = `banned: true` + delete sessions. User admin is done with Prisma directly in `lib/users-actions.ts`.
 - **Documents** (`Document` + `DocumentVersion`): versioned files in Vercel Blob. Browser uploads go directly to Blob (`components/documents/upload.ts` → `/api/blob/upload` issues tokens after a permission check), then a server action records the version. Downloads always go through `/api/files/[versionId]` (permission check). The Blob store is currently **public**; set `NEXT_PUBLIC_BLOB_ACCESS=private` after switching to a private store.
-- **Forms (registros)** — coming next: defined in code (typed config + generic renderer), folio counters, drawn signatures (signature_pad → Blob), records table with filters, print view, Excel export. Priorities come from the client's PDF: "+" = FCAL-03, FCAL-02, FCAL-01, FCAL-14/15/16; "++" = FCAL-27, FCAL-05, FCAL-07, FMTTO-03; "+++" = the rest.
+- **Catalogs** (`Product`, `Supplier`): admin CRUD at `/admin/productos` and `/admin/proveedores` (`lib/catalog-actions.ts`, shared zod in `lib/catalog.ts`). "Eliminar" = archive (`active=false`); never delete. Initial data comes from the client's Excel files (not committed): `npm run db:import -- --products <xlsx> --suppliers <xlsx> [--dry-run]`. It's idempotent (upsert by code) and never touches photos or `active` on existing rows. Product photos upload straight to Blob (`kind: "product-photo"`, admin only, shrunk in the browser) and render via `ProductThumb` / `productPhotoSrc`.
+- **Forms (registros)**: declared per module in `lib/forms/registry.ts` and built in code under `/m/<module>/<slug>`. The first one is **Entradas** (module 05, FCAL-04 Venta general / FCAL-03 Food Service): an iPad wizard (`components/entries/*`), list, detail and void.
+  - Model: `StockEntry`, with snapshots of product and supplier names. One product per record; "Agregar otro producto de esta factura" keeps the document.
+  - Folio: per format, via `FolioCounter` (atomic `INSERT … ON CONFLICT`).
+  - **Lote = julian day of the entry date (3 digits) + product code** (`buildLot`, e.g. 8 Dec + 276 → `342-276`).
+  - Failed quality checks require an observation and the record is flagged **No conforme**.
+  - Records are never deleted: they are voided (`voidedAt`, admin only).
+  - Numeric fields use the on-screen `NumericKeypad` (iPads have no numbers-only keyboard).
+- Still to do for forms: drawn signatures (signature_pad → Blob), print view, Excel export. Priorities from the client's PDF: "+" = FCAL-03, FCAL-02, FCAL-01, FCAL-14/15/16; "++" = FCAL-27, FCAL-05, FCAL-07, FMTTO-03; "+++" = the rest.
 
 ## Useful commands
 - `npm run dev` · `npm run lint` · `npx tsc --noEmit`
+- `npm run db:import -- --products … --suppliers …` (catalogs from Excel)
 - `npm run db:seed` (modules + first admin from `SEED_ADMIN_USERNAME` / `SEED_ADMIN_PASSWORD`)
 - `npm run db:studio`

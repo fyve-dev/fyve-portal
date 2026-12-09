@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { requireAdmin } from "@/lib/dal";
 import { prisma } from "@/lib/prisma";
+import { modulePermissions } from "@/lib/module-access";
 import { Badge, PageHeader } from "@/components/ui/card";
 import { AccessMatrix } from "@/components/admin/access-matrix";
 import { AccountPanel } from "@/components/admin/account-panel";
@@ -21,11 +22,7 @@ export default async function UserDetailPage({ params }: PageProps<"/admin/usuar
       moduleId: m.id,
       number: m.number,
       name: m.name,
-      canView: a?.canView ?? false,
-      canUploadDocs: a?.canUploadDocs ?? false,
-      canSubmitForms: a?.canSubmitForms ?? false,
-      canSignAsInspector: a?.canSignAsInspector ?? false,
-      canApprove: a?.canApprove ?? false,
+      ...modulePermissions(a),
     };
   });
 
@@ -46,14 +43,14 @@ export default async function UserDetailPage({ params }: PageProps<"/admin/usuar
       />
 
       <div className="grid gap-8 lg:grid-cols-[1fr_20rem] lg:items-start">
-        <section>
+        <section className="min-w-0">
           <h2 className="mb-1">Módulos y permisos</h2>
           {user.role === "admin" ? (
             <p className="text-ink-2">Los administradores tienen acceso completo a todos los módulos.</p>
           ) : (
             <>
-              <p className="mb-4 text-[15px] text-ink-2">Marca lo que esta persona puede hacer en cada módulo.</p>
-              <AccessMatrix userId={user.id} initialRows={rows} />
+              <p className="mb-4 text-[15px] text-ink-2">Marca lo que esta persona puede hacer en cada módulo. Documentos y Formularios requieren Ver y se eligen por separado. Solo los administradores pueden anular registros.</p>
+              <AccessMatrix key={JSON.stringify(rows)} userId={user.id} initialRows={rows} />
             </>
           )}
         </section>

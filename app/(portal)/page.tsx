@@ -1,78 +1,135 @@
-import { FolderOpen } from "lucide-react";
+import { Apple, ChevronRight, ClipboardList, LayoutGrid, Truck, Users } from "lucide-react";
+import Link from "next/link";
+import type { ReactNode } from "react";
 import { getAccessibleModules, requireUser } from "@/lib/dal";
+import { loadForms } from "@/lib/explorer";
 import { prisma } from "@/lib/prisma";
-import { Card, EmptyState, PageHeader } from "@/components/ui/card";
-import { HomeExplorer, type HomeDoc, type HomeModule } from "@/components/shell/home-explorer";
+import { PageHeader } from "@/components/ui/card";
 
-/** Tope de documentos que se envían al buscador de Inicio (de sobra para FYVE; si se rebasa, se avisa). */
-const SEARCH_LIMIT = 5000;
-
+/** Inicio: solo las páginas principales, en tarjetas grandes (≤ 2 toques a cualquier cosa). */
 export default async function HomePage() {
   const user = await requireUser();
   const modules = await getAccessibleModules(user);
-  const moduleIds = modules.map((m) => m.id);
-
-  // Solo documentos de módulos a los que el usuario tiene acceso (la búsqueda se hace en el cliente,
-  // así es instantánea y no distingue acentos).
-  const [counts, docs] = await Promise.all([
-    // Conteos aparte: siempre exactos, aunque la lista de búsqueda tenga tope.
-    prisma.document.groupBy({
-      by: ["moduleId"],
-      where: { moduleId: { in: moduleIds }, status: { not: "OBSOLETO" } },
-      _count: true,
-    }),
-    prisma.document.findMany({
-      where: { moduleId: { in: moduleIds }, status: { not: "OBSOLETO" } },
-      select: {
-        id: true,
-        code: true,
-        title: true,
-        moduleId: true,
-        currentVersion: { select: { mimeType: true } },
-      },
-      orderBy: [{ code: "asc" }, { title: "asc" }],
-      take: SEARCH_LIMIT + 1,
-    }),
-  ]);
-  const truncated = docs.length > SEARCH_LIMIT;
-  if (truncated) docs.length = SEARCH_LIMIT;
-
-  const byId = new Map(modules.map((m) => [m.id, m]));
-  const countBy = new Map(counts.map((c) => [c.moduleId, c._count]));
-
-  const homeModules: HomeModule[] = modules.map((m) => ({
-    id: m.id,
-    slug: m.slug,
-    number: m.number,
-    name: m.name,
-    docCount: countBy.get(m.id) ?? 0,
-  }));
-  const homeDocs: HomeDoc[] = docs.map((d) => {
-    const m = byId.get(d.moduleId)!;
-    return {
-      id: d.id,
-      code: d.code,
-      title: d.title,
-      mimeType: d.currentVersion?.mimeType ?? "",
-      moduleSlug: m.slug,
-      moduleNumber: m.number,
-      moduleName: m.name,
-    };
-  });
+  const forms = await loadForms(user, modules);
   const firstName = user.name.split(" ")[0];
+
+  const admin = user.isAdmin
+    ? await Promise.all([
+        prisma.user.count({ where: { OR: [{ banned: false }, { banned: null }] } }),
+        prisma.product.count({ where: { active: true } }),
+        prisma.supplier.count({ where: { active: true } }),
+      ])
+    : null;
 
   return (
     <>
       <PageHeader eyebrow="Sistema de gestión de calidad · FSSC 22000" title={`Hola, ${firstName}`} />
-      {modules.length === 0 ? (
-        <Card>
-          <EmptyState icon={<FolderOpen />} title="Aún no tienes módulos asignados">
-            Pide al administrador que te dé acceso a los módulos con los que trabajas.
-          </EmptyState>
-        </Card>
-      ) : (
-        <HomeExplorer modules={homeModules} docs={homeDocs} truncated={truncated} />
+
+      <ul className="grid gap-4 sm:grid-cols-2">
+        <HomeCard
+          href="/formularios"
+          icon={<ClipboardList />}
+          title="Formularios"
+          description="Llena un registro nuevo (entradas, revisiones…) o consulta los anteriores."
+          meta={plural(forms.length, "formulario", "formularios")}
+          tone="brand"
+        />
+        <HomeCard
+          href="/modulos"
+          icon={<LayoutGrid />}
+          title="Módulos"
+          description="Los módulos del sistema y sus documentos. Busca por número, nombre o código."
+          meta={plural(modules.length, "módulo", "módulos")}
+        />
+      </ul>
+
+      {admin && (
+        <section aria-labelledby="admin-h" className="mt-8">
+          <h2 id="admin-h" className="mb-3 px-1 text-[15px] font-semibold text-ink-2">
+            Administración
+          </h2>
+          <ul className="grid gap-4 sm:grid-cols-3">
+            <HomeCard
+              href="/admin/usuarios"
+              icon={<Users />}
+              title="Usuarios y permisos"
+              description="Altas, contraseñas y acceso a cada módulo."
+              meta={plural(admin[0], "usuario activo", "usuarios activos")}
+              size="sm"
+            />
+            <HomeCard
+              href="/admin/productos"
+              icon={<Apple />}
+              title="Productos"
+              description="Catálogo de los formularios: nombres, códigos y fotos."
+              meta={plural(admin[1], "producto", "productos")}
+              size="sm"
+            />
+            <HomeCard
+              href="/admin/proveedores"
+              icon={<Truck />}
+              title="Proveedores"
+              description="Datos de contacto, RFC y dirección."
+              meta={plural(admin[2], "proveedor", "proveedores")}
+              size="sm"
+            />
+          </ul>
+        </section>
       )}
     </>
+  );
+}
+
+const plural = (n: number, one: string, many: string) => `${n.toLocaleString("es-MX")} ${n === 1 ? one : many}`;
+
+function HomeCard({
+  href,
+  icon,
+  title,
+  description,
+  meta,
+  tone = "plain",
+  size = "lg",
+}: {
+  href: string;
+  icon: ReactNode;
+  title: string;
+  description: string;
+  meta: string;
+  tone?: "brand" | "plain";
+  size?: "lg" | "sm";
+}) {
+  return (
+    <li>
+      <Link
+        href={href}
+        className={
+          "lift chrome group relative flex h-full rounded-[var(--radius-card)] bg-surface p-5 ring-1 ring-ink/[0.09] shadow-[0_1px_2px_rgb(0_0_0/0.05),0_6px_16px_-10px_rgb(0_0_0/0.18)] hover:ring-ink/20 sm:p-6 " +
+          // Tarjetas chicas (admin): icono arriba y texto abajo, para caber de 3 en fila.
+          (size === "lg" ? "items-start gap-4" : "items-start gap-4 sm:flex-col sm:gap-3")
+        }
+      >
+        <span
+          className={
+            (size === "lg" ? "size-16 rounded-2xl [&_svg]:size-8 " : "size-12 rounded-xl [&_svg]:size-6 ") +
+            "grid shrink-0 place-items-center " +
+            (tone === "brand" ? "bg-brand-500 text-white" : "bg-brand-50 text-brand-600 ring-1 ring-brand-200/70")
+          }
+        >
+          {icon}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className={(size === "lg" ? "text-[22px] " : "text-lg ") + "block leading-tight font-semibold tracking-[-0.01em]"}>{title}</span>
+          <span className="mt-1 block text-[15px] text-ink-2">{description}</span>
+          <span className="mt-2 block text-[13px] font-medium text-ink-3 tabular-nums">{meta}</span>
+        </span>
+        <ChevronRight
+          className={
+            "size-6 shrink-0 text-ink-3 transition-transform group-hover:translate-x-0.5 motion-reduce:transform-none " +
+            (size === "lg" ? "mt-1" : "mt-1 sm:absolute sm:top-6 sm:right-5 sm:mt-0")
+          }
+        />
+      </Link>
+    </li>
   );
 }

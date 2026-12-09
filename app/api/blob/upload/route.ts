@@ -1,11 +1,14 @@
 import { handleUpload, type HandleUploadBody } from "@vercel/blob/client";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { ALLOWED_CONTENT_TYPES, MAX_UPLOAD_BYTES } from "@/lib/blob";
+import { ALLOWED_CONTENT_TYPES, MAX_UPLOAD_BYTES, PRODUCT_PHOTO_PREFIX, PRODUCT_PHOTO_TYPES, MAX_PHOTO_BYTES } from "@/lib/blob";
 import { getModulePerms, getSessionUser } from "@/lib/dal";
 import { prisma } from "@/lib/prisma";
 
-const payloadSchema = z.object({ moduleId: z.string().min(1) });
+const payloadSchema = z.union([
+  z.object({ kind: z.literal("product-photo") }),
+  z.object({ kind: z.literal("document").optional(), moduleId: z.string().min(1) }),
+]);
 
 /** Emite tokens de subida directa (navegador → Blob) solo a usuarios con permiso. */
 export async function POST(request: Request) {
@@ -19,7 +22,21 @@ export async function POST(request: Request) {
         const user = await getSessionUser();
         if (!user) throw new Error("No autenticado");
 
-        const { moduleId } = payloadSchema.parse(JSON.parse(clientPayload ?? "{}"));
+        const payload = payloadSchema.parse(JSON.parse(clientPayload ?? "{}"));
+
+        // Fotos de productos del catálogo: solo administradores, solo imágenes.
+        if (payload.kind === "product-photo") {
+          if (!user.isAdmin) throw new Error("Solo un administrador puede cambiar fotos de productos");
+          if (!pathname.startsWith(PRODUCT_PHOTO_PREFIX)) throw new Error("Ruta inválida");
+          return {
+            allowedContentTypes: PRODUCT_PHOTO_TYPES,
+            maximumSizeInBytes: MAX_PHOTO_BYTES,
+            addRandomSuffix: true,
+            tokenPayload: JSON.stringify({ userId: user.id, kind: "product-photo" }),
+          };
+        }
+
+        const { moduleId } = payload;
         const mod = await prisma.module.findUnique({ where: { id: moduleId }, select: { number: true } });
         if (!mod) throw new Error("Módulo no encontrado");
         const perms = await getModulePerms(user, moduleId);
