@@ -10,7 +10,9 @@ import { DOCUMENT_STATUSES, DOCUMENT_TYPES } from "@/lib/documents";
 import { formatBytes } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
-import { Field, Input, Select, Textarea } from "@/components/ui/field";
+import { Field, Input, Textarea } from "@/components/ui/field";
+import { SearchSelect } from "@/components/ui/search-select";
+import { SegmentedControl } from "@/components/ui/segmented";
 import { Dropzone } from "./dropzone";
 import { uploadDocumentFile } from "./upload";
 
@@ -71,11 +73,15 @@ export function NewVersionButton({
       >
         <div className="grid gap-4">
           {file ? (
-            <div className="flex items-center justify-between gap-3 rounded-xl bg-canvas px-4 py-3 text-sm ring-1 ring-line/70">
+            <div className="flex min-h-16 items-center justify-between gap-3 rounded-xl bg-canvas px-4 py-2 ring-1 ring-line/70">
               <span className="truncate">{file.name}</span>
               <span className="shrink-0 text-ink-3">{formatBytes(file.size)}</span>
               {progress === null && (
-                <button type="button" onClick={() => setFile(null)} className="text-[13px] font-medium text-brand-600">
+                <button
+                  type="button"
+                  onClick={() => setFile(null)}
+                  className="pressable h-11 shrink-0 rounded-xl px-3 font-medium text-brand-700 hover:bg-brand-50 active:bg-brand-100"
+                >
                   Cambiar
                 </button>
               )}
@@ -113,6 +119,8 @@ export function EditDocumentButton({ doc }: { doc: EditableDoc }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
+  const [type, setType] = useState<DocumentType>(doc.type);
+  const [status, setStatus] = useState<DocumentStatus>(doc.status);
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -142,32 +150,31 @@ export function EditDocumentButton({ doc }: { doc: EditableDoc }) {
         <form onSubmit={onSubmit} className="grid gap-4">
           <div className="grid gap-4 sm:grid-cols-[9rem_1fr]">
             <Field label="Código" htmlFor="code">
-              <Input id="code" name="code" defaultValue={doc.code} className="font-mono" />
+              <Input id="code" name="code" defaultValue={doc.code} className="font-mono" autoCapitalize="characters" autoCorrect="off" spellCheck={false} />
             </Field>
             <Field label="Título" htmlFor="title">
               <Input id="title" name="title" defaultValue={doc.title} required />
             </Field>
           </div>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Tipo" htmlFor="type">
-              <Select id="type" name="type" defaultValue={doc.type}>
-                {DOCUMENT_TYPES.map((t) => (
-                  <option key={t.value} value={t.value}>
-                    {t.label}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field label="Estado" htmlFor="status">
-              <Select id="status" name="status" defaultValue={doc.status}>
-                {DOCUMENT_STATUSES.map((s) => (
-                  <option key={s.value} value={s.value}>
-                    {s.label}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-          </div>
+          <Field label="Tipo">
+            <SearchSelect
+              label="Tipo de documento"
+              name="type"
+              value={type}
+              onChange={(v) => setType(v as DocumentType)}
+              options={DOCUMENT_TYPES.map((t) => ({ value: t.value, label: t.label }))}
+            />
+          </Field>
+          <Field label="Estado">
+            <SegmentedControl
+              aria-label="Estado"
+              name="status"
+              fullWidth
+              value={status}
+              onChange={setStatus}
+              options={DOCUMENT_STATUSES.map((s) => ({ value: s.value, label: s.label }))}
+            />
+          </Field>
           <Field label="Descripción" htmlFor="description">
             <Textarea id="description" name="description" defaultValue={doc.description} />
           </Field>

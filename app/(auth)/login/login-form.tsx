@@ -38,13 +38,24 @@ export function LoginForm() {
   return (
     <form onSubmit={onSubmit} className="grid gap-4">
       <Field label="Usuario" htmlFor="username">
-        <Input id="username" name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} required autoFocus />
+        <Input
+          id="username"
+          name="username"
+          autoComplete="username"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          enterKeyHint="next"
+          required
+          autoFocus
+          className="h-14"
+        />
       </Field>
       <Field label="Contraseña" htmlFor="password">
-        <Input id="password" name="password" type="password" autoComplete="current-password" required />
+        <Input id="password" name="password" type="password" autoComplete="current-password" enterKeyHint="go" required className="h-14" />
       </Field>
       {error && (
-        <p role="alert" className="appear rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+        <p role="alert" className="appear rounded-xl bg-red-50 px-4 py-3 text-[15px] text-red-700">
           {error}
         </p>
       )}

@@ -34,8 +34,8 @@ export default async function UsersPage() {
         <ul className="divide-y divide-line">
           {users.map((u) => (
             <li key={u.id}>
-              <Link href={`/admin/usuarios/${u.id}`} className="group flex items-center gap-4 px-5 py-3.5 transition-colors duration-150 hover:bg-canvas/70 active:bg-canvas">
-                <div className="grid size-9 shrink-0 place-items-center rounded-full bg-ink/[0.06] text-xs font-semibold text-ink-2">
+              <Link href={`/admin/usuarios/${u.id}`} className="group flex min-h-18 items-center gap-4 px-5 py-3.5 transition-colors duration-150 hover:bg-canvas/70 active:bg-canvas">
+                <div className="grid size-11 shrink-0 place-items-center rounded-full bg-ink/[0.06] text-sm font-semibold text-ink-2">
                   {u.name
                     .split(/\s+/)
                     .slice(0, 2)
@@ -48,12 +48,12 @@ export default async function UsersPage() {
                     {u.role === "admin" && <Badge tone="blue">Administrador</Badge>}
                     {u.banned && <Badge tone="red">Desactivado</Badge>}
                   </div>
-                  <div className="text-[13px] text-ink-3">
+                  <div className="text-sm text-ink-3">
                     @{u.username}
                     {u.jobTitle && ` · ${u.jobTitle}`}
                   </div>
                 </div>
-                <div className="hidden text-[13px] text-ink-3 sm:block">
+                <div className="hidden text-sm text-ink-3 sm:block">
                   {u.role === "admin"
                     ? "Todos los módulos"
                     : u._count.moduleAccess === 0
@@ -62,7 +62,7 @@ export default async function UsersPage() {
                         ? "1 módulo"
                         : `${u._count.moduleAccess} módulos`}
                 </div>
-                <ChevronRight className="size-4 text-ink-3 transition-transform duration-200 ease-out group-hover:translate-x-0.5" />
+                <ChevronRight className="size-5 text-ink-3 transition-transform duration-200 ease-out group-hover:translate-x-0.5" />
               </Link>
             </li>
           ))}

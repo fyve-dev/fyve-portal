@@ -28,3 +28,10 @@ const dateTimeFmt = new Intl.DateTimeFormat("es-MX", {
 
 export const formatDate = (d: Date) => dateFmt.format(d);
 export const formatDateTime = (d: Date) => dateTimeFmt.format(d);
+
+/** Para búsquedas: sin acentos y en minúsculas ("Almacén" ≈ "almacen"). */
+export const normalize = (s: string) =>
+  s
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase();

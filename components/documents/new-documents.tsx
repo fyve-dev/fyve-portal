@@ -107,13 +107,13 @@ export function NewDocumentsButton({ moduleId, moduleNumber }: { moduleId: strin
             <ul className="grid max-h-[45vh] gap-2 overflow-y-auto">
               {rows.map((r) => (
                 <li key={r.key} className="appear rounded-xl bg-canvas p-3 ring-1 ring-line/70">
-                  <div className="mb-2 flex items-center gap-2 text-[13px] text-ink-2">
-                    <FileIcon mimeType={r.file.type} className="size-4 shrink-0" />
+                  <div className="mb-2 flex min-h-11 items-center gap-2.5 text-[15px] text-ink-2">
+                    <FileIcon mimeType={r.file.type} className="size-6 shrink-0" />
                     <span className="min-w-0 flex-1 truncate">{r.file.name}</span>
                     <span className="text-ink-3">{formatBytes(r.file.size)}</span>
                     {r.state === "uploading" && (
                       <span className="flex items-center gap-1.5 text-ink-2 tabular-nums">
-                        <span className="h-1 w-16 overflow-hidden rounded-full bg-ink/10">
+                        <span className="h-1.5 w-20 overflow-hidden rounded-full bg-ink/10">
                           <span
                             className="block h-full rounded-full bg-brand-500 transition-[width] duration-200 ease-out"
                             style={{ width: `${Math.max(4, r.progress)}%` }}
@@ -122,25 +122,28 @@ export function NewDocumentsButton({ moduleId, moduleNumber }: { moduleId: strin
                         {Math.round(r.progress)}%
                       </span>
                     )}
-                    {r.state === "done" && <Check className="appear size-4 text-brand-600" />}
+                    {r.state === "done" && <Check className="appear size-6 text-brand-600" />}
                     {r.state === "idle" && !busy && (
                       <button
                         type="button"
                         onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}
                         aria-label="Quitar"
-                        className="pressable grid size-6 place-items-center rounded-md text-ink-3 hover:bg-ink/[0.06] hover:text-ink"
+                        className="pressable -mr-1.5 grid size-11 place-items-center rounded-full text-ink-3 hover:bg-ink/[0.06] hover:text-ink"
                       >
-                        <X className="size-4" />
+                        <X className="size-5" />
                       </button>
                     )}
                   </div>
-                  <div className="grid gap-2 sm:grid-cols-[8rem_1fr_10rem]">
+                  <div className="grid gap-2 sm:grid-cols-[9rem_1fr_11rem]">
                     <Input
                       value={r.code}
                       onChange={(e) => patch(r.key, { code: e.target.value })}
                       placeholder="Código"
                       aria-label="Código"
-                      className="h-9 font-mono text-sm"
+                      className="font-mono"
+                      autoCapitalize="characters"
+                      autoCorrect="off"
+                      spellCheck={false}
                       disabled={busy}
                     />
                     <Input
@@ -148,14 +151,12 @@ export function NewDocumentsButton({ moduleId, moduleNumber }: { moduleId: strin
                       onChange={(e) => patch(r.key, { title: e.target.value })}
                       placeholder="Título"
                       aria-label="Título"
-                      className="h-9 text-sm"
                       disabled={busy}
                     />
                     <Select
                       value={r.type}
                       onChange={(e) => patch(r.key, { type: e.target.value as DocumentType })}
                       aria-label="Tipo"
-                      className="h-9 text-sm"
                       disabled={busy}
                     >
                       {DOCUMENT_TYPES.map((t) => (
@@ -165,7 +166,7 @@ export function NewDocumentsButton({ moduleId, moduleNumber }: { moduleId: strin
                       ))}
                     </Select>
                   </div>
-                  {r.error && <p className="mt-2 text-[13px] text-red-600">{r.error}</p>}
+                  {r.error && <p className="mt-2 text-sm text-red-600">{r.error}</p>}
                 </li>
               ))}
             </ul>

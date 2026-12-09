@@ -1,8 +1,9 @@
 "use client";
 
-import { Upload } from "lucide-react";
+import { FolderOpen, Upload } from "lucide-react";
 import { useRef, useState } from "react";
 import { cn } from "@/lib/utils";
+import { buttonClass } from "@/components/ui/button";
 
 export function Dropzone({
   multiple,
@@ -33,28 +34,30 @@ export function Dropzone({
         if (e.target === e.currentTarget || !(e.target as HTMLElement).closest("button")) inputRef.current?.click();
       }}
       className={cn(
-        "group flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed px-6 py-8 text-center",
+        "group flex cursor-pointer flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed px-6 py-8 text-center",
         "transition-[background-color,border-color,transform] duration-200 ease-out",
         over
           ? "scale-[1.01] border-brand-500 bg-brand-50"
           : "border-line bg-canvas/50 hover:border-ink/25 hover:bg-canvas",
       )}
     >
-      <Upload className={cn("size-6 transition-[color,transform] duration-200 ease-out", over ? "-translate-y-0.5 text-brand-600" : "text-ink-3 group-hover:text-ink-2")} aria-hidden />
-      <p className="text-sm text-ink-2">
-        Arrastra {multiple ? "archivos" : "un archivo"} aquí o{" "}
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            inputRef.current?.click();
-          }}
-          className="font-medium text-brand-600 underline-offset-2 hover:underline"
-        >
-          elige {multiple ? "archivos" : "uno"}
-        </button>
-      </p>
-      {hint && <p className="text-xs text-ink-3">{hint}</p>}
+      <Upload
+        className={cn("size-8 transition-[color,transform] duration-200 ease-out", over ? "-translate-y-0.5 text-brand-600" : "text-ink-3 group-hover:text-ink-2")}
+        aria-hidden
+      />
+      {/* En iPad casi nunca se arrastra: el botón grande es la acción principal. */}
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          inputRef.current?.click();
+        }}
+        className={buttonClass({ variant: "brand", size: "lg" })}
+      >
+        <FolderOpen /> Elegir {multiple ? "archivos" : "archivo"}
+      </button>
+      <p className="text-[15px] text-ink-3">o {multiple ? "arrástralos" : "arrástralo"} aquí</p>
+      {hint && <p className="text-sm text-ink-3">{hint}</p>}
       <input
         ref={inputRef}
         type="file"

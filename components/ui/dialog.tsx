@@ -76,20 +76,20 @@ export function Dialog({
       }}
     >
       {mounted && (
-        <div className={cn("sheet-panel rounded-2xl bg-surface p-6 shadow-[var(--shadow-pop)]", className)}>
+        <div className={cn("sheet-panel rounded-3xl bg-surface p-5 sm:p-7 shadow-[var(--shadow-pop)]", className)}>
           <div className="mb-5 flex items-start justify-between gap-4">
             <div className="min-w-0">
               <h2>{title}</h2>
-              {description && <p className="mt-1 text-sm text-pretty text-ink-2">{description}</p>}
+              {description && <p className="mt-1 text-[15px] text-pretty text-ink-2">{description}</p>}
             </div>
             <button
               type="button"
               onClick={onClose}
               disabled={!dismissible}
               aria-label="Cerrar"
-              className="pressable -mt-1 -mr-2 grid size-8 shrink-0 place-items-center rounded-full text-ink-3 hover:bg-ink/[0.06] hover:text-ink active:bg-ink/10 disabled:opacity-40"
+              className="pressable -mt-1.5 -mr-2.5 grid size-11 shrink-0 place-items-center rounded-full text-ink-3 hover:bg-ink/[0.06] hover:text-ink active:bg-ink/10 disabled:opacity-40"
             >
-              <X className="size-[18px]" />
+              <X className="size-5" />
             </button>
           </div>
           {children}

@@ -1,3 +1,5 @@
+import { ChevronLeft } from "lucide-react";
+import Link from "next/link";
 import { cn } from "@/lib/utils";
 import type { ComponentProps, ReactNode } from "react";
 
@@ -15,30 +17,49 @@ export function PageHeader({
   title,
   description,
   actions,
+  backHref,
+  backLabel = "Inicio",
 }: {
   eyebrow?: ReactNode;
   title: ReactNode;
   description?: ReactNode;
   actions?: ReactNode;
+  /** Botón grande de regreso (iPad): siempre visible en sub-páginas. */
+  backHref?: string;
+  backLabel?: ReactNode;
 }) {
   return (
     <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
       <div className="min-w-0">
-        {eyebrow && <div className="mb-1 text-[13px] font-medium text-ink-3">{eyebrow}</div>}
+        {backHref && <BackLink href={backHref}>{backLabel}</BackLink>}
+        {eyebrow && <div className="mb-1 text-[15px] font-medium text-ink-3">{eyebrow}</div>}
         <h1>{title}</h1>
         {description && <p className="mt-1.5 max-w-2xl text-ink-2">{description}</p>}
       </div>
-      {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
+      {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
     </header>
+  );
+}
+
+/** Píldora de regreso de 44 px, como el botón "atrás" de iPadOS. */
+export function BackLink({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <Link
+      href={href}
+      className="pressable chrome mb-3 inline-flex h-11 max-w-full items-center gap-1 rounded-full pr-4 pl-2 text-base font-medium text-brand-700 hover:bg-brand-50 active:bg-brand-100"
+    >
+      <ChevronLeft className="size-6 shrink-0" />
+      <span className="truncate">{children}</span>
+    </Link>
   );
 }
 
 export function EmptyState({ icon, title, children }: { icon?: ReactNode; title: string; children?: ReactNode }) {
   return (
     <div className="flex flex-col items-center justify-center gap-2 px-6 py-14 text-center">
-      {icon && <div className="mb-1 text-ink-3 [&_svg]:size-8">{icon}</div>}
-      <p className="font-medium text-ink">{title}</p>
-      {children && <div className="max-w-sm text-sm text-ink-2">{children}</div>}
+      {icon && <div className="mb-1 text-ink-3 [&_svg]:size-10">{icon}</div>}
+      <p className="text-lg font-medium text-ink">{title}</p>
+      {children && <div className="max-w-sm text-[15px] text-ink-2">{children}</div>}
     </div>
   );
 }
@@ -55,7 +76,7 @@ export function Badge({ tone = "neutral", className, ...props }: ComponentProps<
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium ring-1 ring-inset ring-transparent",
+        "inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[13px] font-medium ring-1 ring-inset ring-transparent",
         badgeTones[tone],
         className,
       )}

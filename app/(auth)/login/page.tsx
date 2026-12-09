@@ -11,19 +11,19 @@ export default async function LoginPage() {
   if (await getSessionUser()) redirect("/");
 
   return (
-    <main className="flex min-h-dvh items-center justify-center px-4 py-12">
-      <div className="w-full max-w-sm">
+    <main className="flex min-h-dvh items-center justify-center px-5 pt-[calc(3rem+env(safe-area-inset-top))] pb-[calc(3rem+env(safe-area-inset-bottom))] sm:px-8">
+      <div className="w-full max-w-md">
         <div className="mb-8 flex flex-col items-center text-center">
-          <Image src="/fyve-logo.png" alt="FYVE" width={72} height={72} priority className="mb-5 rounded-full" />
-          <h1 className="text-2xl">Portal de Calidad</h1>
+          <Image src="/fyve-logo.png" alt="FYVE" width={88} height={88} priority className="mb-5 rounded-full" />
+          <h1>Portal de Calidad</h1>
           <p className="mt-1 text-ink-2">Frutas y Verduras Exclusivas</p>
         </div>
-        <div className="rounded-2xl bg-surface p-6 shadow-[var(--shadow-card)] ring-1 ring-line/70">
+        <div className="rounded-3xl bg-surface p-6 sm:p-8 shadow-[var(--shadow-card)] ring-1 ring-line/70">
           <Suspense>
             <LoginForm />
           </Suspense>
         </div>
-        <p className="mt-6 text-center text-[13px] text-ink-3">
+        <p className="mt-6 text-center text-[15px] text-ink-3">
           ¿No tienes cuenta o olvidaste tu contraseña? Pide ayuda al administrador.
         </p>
       </div>

@@ -5,9 +5,10 @@ export default function Loading() {
   return (
     <div aria-busy="true" aria-label="Cargando">
       <HeaderSkeleton action={false} />
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <Skeleton className="mb-6 h-14 rounded-2xl" />
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 2xl:grid-cols-4">
         {Array.from({ length: 9 }).map((_, i) => (
-          <Skeleton key={i} className="h-[76px] rounded-[var(--radius-card)]" />
+          <Skeleton key={i} className="h-36 rounded-[var(--radius-card)]" />
         ))}
       </div>
     </div>
