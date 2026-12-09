@@ -1,5 +1,3 @@
-import { ChevronLeft } from "lucide-react";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireAdmin } from "@/lib/dal";
 import { prisma } from "@/lib/prisma";
@@ -33,10 +31,9 @@ export default async function UserDetailPage({ params }: PageProps<"/admin/usuar
 
   return (
     <>
-      <Link href="/admin/usuarios" className="mb-4 inline-flex items-center gap-1 text-[13px] font-medium text-ink-2 hover:text-ink">
-        <ChevronLeft className="size-4" /> Usuarios
-      </Link>
       <PageHeader
+        backHref="/admin/usuarios"
+        backLabel="Usuarios"
         eyebrow={`@${user.username}`}
         title={
           <span className="flex flex-wrap items-center gap-2">
@@ -55,7 +52,7 @@ export default async function UserDetailPage({ params }: PageProps<"/admin/usuar
             <p className="text-ink-2">Los administradores tienen acceso completo a todos los módulos.</p>
           ) : (
             <>
-              <p className="mb-4 text-sm text-ink-2">Marca lo que esta persona puede hacer en cada módulo.</p>
+              <p className="mb-4 text-[15px] text-ink-2">Marca lo que esta persona puede hacer en cada módulo.</p>
               <AccessMatrix userId={user.id} initialRows={rows} />
             </>
           )}

@@ -1,5 +1,6 @@
 import { ClipboardList } from "lucide-react";
 import { requireModule } from "@/lib/dal";
+import { ModuleIcon } from "@/lib/module-icons";
 import { prisma } from "@/lib/prisma";
 import { Card, EmptyState, PageHeader } from "@/components/ui/card";
 import { DocumentList, type DocRow } from "@/components/documents/document-list";
@@ -37,7 +38,13 @@ export default async function ModulePage({ params }: PageProps<"/m/[module]">) {
   return (
     <>
       <PageHeader
-        eyebrow={`Módulo ${mod.number}`}
+        backHref="/"
+        backLabel="Inicio"
+        eyebrow={
+          <span className="flex items-center gap-2">
+            <ModuleIcon number={mod.number} className="size-5 text-brand-600" /> Módulo {mod.number}
+          </span>
+        }
         title={mod.name}
         actions={perms.canUploadDocs && <NewDocumentsButton moduleId={mod.id} moduleNumber={mod.number} />}
       />

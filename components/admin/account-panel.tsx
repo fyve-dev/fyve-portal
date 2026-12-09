@@ -8,7 +8,8 @@ import { resetPassword, setUserActive, updateUser } from "@/lib/users-actions";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ConfirmDialog, Dialog } from "@/components/ui/dialog";
-import { Field, Input, Select } from "@/components/ui/field";
+import { Field, Input } from "@/components/ui/field";
+import { SegmentedControl } from "@/components/ui/segmented";
 import { PasswordInput } from "./password-input";
 
 type U = { id: string; name: string; jobTitle: string; role: "admin" | "employee"; active: boolean };
@@ -19,6 +20,7 @@ export function AccountPanel({ user, isSelf }: { user: U; isSelf: boolean }) {
   const [busy, setBusy] = useState<Busy>(null);
   const [pwOpen, setPwOpen] = useState(false);
   const [deactivateOpen, setDeactivateOpen] = useState(false);
+  const [role, setRole] = useState<U["role"]>(user.role);
 
   async function onSave(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -68,13 +70,20 @@ export function AccountPanel({ user, isSelf }: { user: U; isSelf: boolean }) {
           <Field label="Puesto" htmlFor="jobTitle">
             <Input id="jobTitle" name="jobTitle" defaultValue={user.jobTitle} />
           </Field>
-          <Field label="Rol" htmlFor="role" hint={isSelf ? "No puedes cambiar tu propio rol." : undefined}>
-            <Select id="role" name="role" defaultValue={user.role} disabled={isSelf}>
-              <option value="employee">Empleado</option>
-              <option value="admin">Administrador</option>
-            </Select>
+          <Field label="Rol" hint={isSelf ? "No puedes cambiar tu propio rol." : undefined}>
+            <SegmentedControl
+              aria-label="Rol"
+              name="role"
+              fullWidth
+              disabled={isSelf}
+              value={role}
+              onChange={setRole}
+              options={[
+                { value: "employee", label: "Empleado" },
+                { value: "admin", label: "Admin" },
+              ]}
+            />
           </Field>
-          {isSelf && <input type="hidden" name="role" value={user.role} />}
           <Button type="submit" variant="secondary" loading={busy === "save"} disabled={busy !== null && busy !== "save"}>
             {busy === "save" ? "Guardando…" : "Guardar datos"}
           </Button>

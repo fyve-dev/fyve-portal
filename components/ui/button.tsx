@@ -13,11 +13,15 @@ const variants = {
   "danger-ghost": "text-red-600 hover:bg-red-50 hover:text-red-700 active:bg-red-100",
 } as const;
 
+/**
+ * Tamaños pensados para el dedo (iPad): md = 44 px, el mínimo de la HIG.
+ * sm (40 px) solo en tablas densas; lg (56 px) para la acción principal de una pantalla.
+ */
 const sizes = {
-  sm: "h-8 px-3 text-[13px] gap-1.5 rounded-lg",
-  md: "h-9 px-3.5 text-sm gap-2 rounded-[10px]",
-  lg: "h-11 px-5 text-[15px] gap-2 rounded-xl",
-  icon: "size-9 rounded-[10px]",
+  sm: "h-10 px-3.5 text-[15px] gap-1.5 rounded-[10px] [&_svg]:size-4",
+  md: "h-11 px-4 text-base gap-2 rounded-xl [&_svg]:size-5",
+  lg: "h-14 px-6 text-[17px] gap-2.5 rounded-2xl [&_svg]:size-5",
+  icon: "size-11 rounded-xl [&_svg]:size-5",
 } as const;
 
 export type ButtonStyleProps = {
@@ -30,7 +34,7 @@ export function buttonClass({ variant = "primary", size = "md" }: ButtonStylePro
     "pressable relative inline-flex shrink-0 items-center justify-center font-medium whitespace-nowrap select-none",
     "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500",
     "disabled:opacity-45 disabled:shadow-none aria-disabled:pointer-events-none aria-disabled:opacity-45",
-    "[&_svg]:size-4 [&_svg]:shrink-0",
+    "[&_svg]:shrink-0",
     variants[variant],
     sizes[size],
     className,
@@ -75,7 +79,7 @@ function LoadingContent({ children }: { children: ReactNode }) {
   const firstIsIcon = isValidElement(first) && typeof first.type !== "string";
   return (
     <>
-      <Spinner className="size-4" />
+      <Spinner className="size-[1.1em]" />
       {firstIsIcon ? rest : arr}
     </>
   );

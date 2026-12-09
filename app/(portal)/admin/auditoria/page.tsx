@@ -38,27 +38,27 @@ export default async function AuditPage({ searchParams }: PageProps<"/admin/audi
           <ul className="divide-y divide-line">
             {entries.map((e) => (
               <li key={e.id} className="flex flex-wrap items-baseline gap-x-4 gap-y-0.5 px-5 py-3">
-                <time className="w-40 shrink-0 text-[13px] text-ink-3 tabular-nums">{formatDateTime(e.at)}</time>
-                <span className="w-36 shrink-0 truncate text-[13px] font-medium">{e.user?.name ?? "Sistema"}</span>
-                <span className="min-w-0 flex-1 text-sm text-ink-2">{e.summary ?? e.action}</span>
+                <time className="w-44 shrink-0 text-sm text-ink-3 tabular-nums">{formatDateTime(e.at)}</time>
+                <span className="w-40 shrink-0 truncate text-[15px] font-medium">{e.user?.name ?? "Sistema"}</span>
+                <span className="min-w-0 flex-1 text-[15px] text-ink-2">{e.summary ?? e.action}</span>
               </li>
             ))}
           </ul>
         )}
       </Card>
       {pages > 1 && (
-        <nav className="mt-4 flex items-center justify-between text-sm text-ink-3" aria-label="Paginación">
+        <nav className="mt-4 flex items-center justify-between text-[15px] text-ink-3" aria-label="Paginación">
           <span>
             Página {page} de {pages}
           </span>
           <div className="flex gap-2">
             {page > 1 && (
-              <ButtonLink href={`?page=${page - 1}`} variant="secondary" size="sm">
+              <ButtonLink href={`?page=${page - 1}`} variant="secondary">
                 Anterior
               </ButtonLink>
             )}
             {page < pages && (
-              <ButtonLink href={`?page=${page + 1}`} variant="secondary" size="sm">
+              <ButtonLink href={`?page=${page + 1}`} variant="secondary">
                 Siguiente
               </ButtonLink>
             )}

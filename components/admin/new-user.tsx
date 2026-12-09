@@ -7,7 +7,8 @@ import { toast } from "sonner";
 import { createUser } from "@/lib/users-actions";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
-import { Field, Input, Select } from "@/components/ui/field";
+import { Field, Input } from "@/components/ui/field";
+import { SegmentedControl } from "@/components/ui/segmented";
 import { PasswordInput } from "./password-input";
 
 export function NewUserButton() {
@@ -15,6 +16,7 @@ export function NewUserButton() {
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [role, setRole] = useState<"employee" | "admin">("employee");
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -37,7 +39,13 @@ export function NewUserButton() {
 
   return (
     <>
-      <Button onClick={() => setOpen(true)}>
+      <Button
+        onClick={() => {
+          setRole("employee");
+          setError(null);
+          setOpen(true);
+        }}
+      >
         <Plus /> Nuevo usuario
       </Button>
       <Dialog
@@ -53,7 +61,7 @@ export function NewUserButton() {
           </Field>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Usuario" htmlFor="username" hint="Ej. jperez">
-              <Input id="username" name="username" required autoCapitalize="none" spellCheck={false} autoComplete="off" />
+              <Input id="username" name="username" required autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete="off" />
             </Field>
             <Field label="Puesto" htmlFor="jobTitle" hint="Opcional">
               <Input id="jobTitle" name="jobTitle" placeholder="Inspector de calidad" />
@@ -62,13 +70,23 @@ export function NewUserButton() {
           <Field label="Contraseña inicial" htmlFor="password" hint="Mínimo 8 caracteres">
             <PasswordInput id="password" name="password" />
           </Field>
-          <Field label="Rol" htmlFor="role">
-            <Select id="role" name="role" defaultValue="employee">
-              <option value="employee">Empleado — ve solo los módulos que le asignes</option>
-              <option value="admin">Administrador — ve todo y gestiona usuarios</option>
-            </Select>
+          <Field
+            label="Rol"
+            hint={role === "employee" ? "Ve solo los módulos que le asignes." : "Ve todo y gestiona usuarios."}
+          >
+            <SegmentedControl
+              aria-label="Rol"
+              name="role"
+              fullWidth
+              value={role}
+              onChange={setRole}
+              options={[
+                { value: "employee", label: "Empleado" },
+                { value: "admin", label: "Administrador" },
+              ]}
+            />
           </Field>
-          {error && <p role="alert" className="appear rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+          {error && <p role="alert" className="appear rounded-xl bg-red-50 px-4 py-3 text-[15px] text-red-700">{error}</p>}
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setOpen(false)}>
               Cancelar

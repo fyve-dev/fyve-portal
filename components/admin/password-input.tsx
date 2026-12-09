@@ -25,14 +25,16 @@ export function PasswordInput({ id, name }: { id: string; name: string }) {
         minLength={8}
         autoComplete="new-password"
         spellCheck={false}
+        autoCapitalize="none"
+        autoCorrect="off"
         className="font-mono"
       />
       <button
         type="button"
         onClick={() => setValue(generate())}
-        className="pressable group inline-flex shrink-0 items-center gap-1.5 rounded-[10px] px-3 text-sm font-medium text-ink-2 ring-1 ring-line ring-inset hover:bg-canvas hover:text-ink active:bg-ink/[0.06]"
+        className="pressable group inline-flex h-12 shrink-0 items-center gap-2 rounded-xl px-4 text-base font-medium text-ink-2 ring-1 ring-line ring-inset hover:bg-canvas hover:text-ink active:bg-ink/[0.06]"
       >
-        <RefreshCw className="size-4 transition-transform duration-300 ease-out group-active:rotate-90" /> Generar
+        <RefreshCw className="size-5 transition-transform duration-300 ease-out group-active:rotate-90" /> Generar
       </button>
     </div>
   );

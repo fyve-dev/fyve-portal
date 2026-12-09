@@ -29,7 +29,20 @@ Internal quality-management portal for **Frutas y Verduras Exclusivas (FYVE)**, 
 - Middleware is `proxy.ts` (Next 16). It only does an optimistic cookie check; real auth lives in `lib/dal.ts`.
 - Every server action / route handler must check permissions server-side (`requireUser`, `requireAdmin`, `requireModule`, `getModulePerms`) and validate input with zod.
 - Every mutation writes an `AuditLog` row via `lib/audit.ts` (inside the same transaction). Never hard-delete records or document versions — auditors need history.
-- UI: follow the `/apple-design` skill. Use primitives in `components/ui/*`; tokens in `app/globals.css` (`brand-*`, `ink`, `ink-2`, `ink-3`, `line`, `canvas`, `surface`).
+- UI: follow the `/apple-design` skill **and the iPad-first rules below**. Use primitives in `components/ui/*`; tokens in `app/globals.css` (`brand-*`, `ink`, `ink-2`, `ink-3`, `line`, `canvas`, `surface`).
+
+## iPad-first UX (client requirement — applies to every screen)
+Employees use the portal mostly **on an iPad** (portrait and landscape, touch, often on the warehouse floor). The client wants the easiest, fastest possible flow. Desktop must keep working, but **design for the finger first**.
+- **Touch targets ≥ 44 px** (`Button` md = 44, lg = 56; inputs 48). Primary actions 48–56 px. ≥ 8 px between targets. Never ship a tappable thing smaller than 44 px (icon buttons use `size="icon"`).
+- **Type**: body 17 px. Inputs ≥ 16 px (smaller makes iOS Safari zoom in). Nothing smaller than 13 px.
+- **Big icons, few taps**: every module has an icon (`lib/module-icons.ts`); Home shows big tiles. Any module ≤ 2 taps from Home. Every sub-page uses `PageHeader backHref` (big back pill).
+- **No hover-only affordances** — hover is a bonus; anything important is visible without it. Press feedback on pointer-down (`.pressable`), spinner on every async action.
+- **Search everywhere it helps**: instant, accent-insensitive (`normalize` in `lib/utils.ts`), match code + title. Global search lives on Home.
+- **Choosing values**: ≤ 5 options → `SegmentedControl` / big buttons (Sí/No, Cumple/No cumple), not dropdowns. Long lists/catalogs (> 7) → `SearchSelect` (searchable sheet). Native `<select>` only for short, rarely used admin options.
+- **Forms (registros)** must fit one iPad screen **without scrolling**: split long formats into steps with a sticky bottom bar (Anterior · Siguiente · Guardar). Prefill everything known (date/time now, current user, shift, last-used values). Right keyboard: `inputMode="decimal"` for temperatures/ppm, `"numeric"` for quantities; `autoCapitalize="none" autoCorrect="off"` for codes/usernames. Signature pad full-width. Validate inline, next to the field.
+- **Spacing & responsiveness**: nothing touches the screen edge. Page gutters come from the portal layout (`px-5 sm:px-8 lg:px-10 xl:px-14`); cards use `p-4 sm:p-5` (or more), list rows `px-4 sm:px-5`, dialogs `p-5 sm:p-7`. No negative margins that pull content toward the edge. Every layout must work from 375 px (phone) through iPad portrait/landscape to desktop — wrap or stack instead of overflowing.
+- **Safe areas & install**: add `env(safe-area-inset-*)` **on top of** normal padding (e.g. `pb-[calc(1rem+env(safe-area-inset-bottom))]`) or on a wrapper with no padding of its own — never a class that replaces the padding (env() is 0 on desktop → content glued to the edge). The app is installable to the Home Screen (`app/manifest.ts`, `appleWebApp`).
+- Verify new UI at **820×1180** (iPad portrait) and **1180×820** (landscape).
 
 ## Domain model
 - 20 numbered **modules** (`lib/modules.ts`, seeded) — keep the numbering "01".."20".

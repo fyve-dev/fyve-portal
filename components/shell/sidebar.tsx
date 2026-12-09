@@ -21,7 +21,7 @@ export async function Sidebar() {
   return (
     <>
       {/* Escritorio */}
-      <aside className="no-print sticky top-0 hidden h-dvh flex-col border-r border-line bg-[hsl(240_6%_95%)] lg:flex">
+      <aside className="no-print sticky top-0 hidden h-dvh flex-col border-r border-line bg-[hsl(240_6%_95%)] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] lg:flex">
         <Brand />
         {content}
       </aside>
@@ -33,11 +33,11 @@ export async function Sidebar() {
 
 function Brand() {
   return (
-    <Link href="/" className="flex items-center gap-2.5 px-5 pt-5 pb-4">
-      <Image src="/fyve-logo.png" alt="" width={32} height={32} className="rounded-full" />
+    <Link href="/" className="chrome flex min-h-11 items-center gap-3 px-5 pt-5 pb-4 max-lg:inline-flex max-lg:px-1 max-lg:py-0">
+      <Image src="/fyve-logo.png" alt="" width={36} height={36} className="rounded-full" />
       <div className="leading-tight">
-        <div className="text-[15px] font-semibold tracking-[-0.01em]">FYVE</div>
-        <div className="text-xs text-ink-3">Portal de Calidad</div>
+        <div className="text-[17px] font-semibold tracking-[-0.01em]">FYVE</div>
+        <div className="text-[13px] text-ink-3">Portal de Calidad</div>
       </div>
     </Link>
   );
@@ -48,7 +48,7 @@ export function SidebarSkeleton() {
     <aside className="no-print hidden h-dvh flex-col gap-2 border-r border-line bg-[hsl(240_6%_95%)] p-5 lg:flex">
       <Skeleton className="mb-4 h-8 w-32" />
       {Array.from({ length: 12 }).map((_, i) => (
-        <Skeleton key={i} className="h-6" />
+        <Skeleton key={i} className="h-9" />
       ))}
     </aside>
   );
