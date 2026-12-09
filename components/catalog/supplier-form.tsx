@@ -66,23 +66,33 @@ export function SupplierForm({ supplier }: { supplier?: SupplierFormData }) {
     }
     setFieldErrors({});
     setSaving(true);
-    const res = supplier ? await updateSupplier({ id: supplier.id, ...v }) : await createSupplier(v);
-    setSaving(false);
-    if (!res.ok) return setError(res.error);
-    toast.success(supplier ? "Cambios guardados" : "Proveedor creado");
-    if (!supplier && res.data) router.replace(`/admin/proveedores/${res.data.id}`);
-    else router.refresh();
+    try {
+      const res = supplier ? await updateSupplier({ id: supplier.id, ...v }) : await createSupplier(v);
+      if (!res.ok) return setError(res.error);
+      toast.success(supplier ? "Cambios guardados" : "Proveedor creado");
+      if (!supplier && res.data) router.replace(`/admin/proveedores/${res.data.id}`);
+      else router.refresh();
+    } catch {
+      setError("No se pudo conectar para guardar el proveedor. Intenta de nuevo.");
+    } finally {
+      setSaving(false);
+    }
   };
 
   const toggleActive = async () => {
     if (!supplier) return;
     setToggling(true);
-    const res = await setSupplierActive({ id: supplier.id, active: !supplier.active });
-    setToggling(false);
-    setConfirm(false);
-    if (!res.ok) return toast.error(res.error);
-    toast.success(supplier.active ? "Proveedor archivado" : "Proveedor restaurado");
-    router.refresh();
+    try {
+      const res = await setSupplierActive({ id: supplier.id, active: !supplier.active });
+      setConfirm(false);
+      if (!res.ok) return toast.error(res.error);
+      toast.success(supplier.active ? "Proveedor archivado" : "Proveedor restaurado");
+      router.refresh();
+    } catch {
+      toast.error("No se pudo cambiar el estado del proveedor. Intenta de nuevo.");
+    } finally {
+      setToggling(false);
+    }
   };
 
   return (

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test, beforeEach } from "node:test";
 import { createRequire } from "node:module";
+import { spawnSync } from "node:child_process";
 import { build } from "esbuild";
 
 // Bundle the real server code with auth/database boundaries replaced in memory.
@@ -63,7 +64,7 @@ state.prisma = {
 };
 const result = await build({
   stdin: {
-    contents: 'export * from "./lib/module-access"; export * from "./lib/dal"; export * from "./lib/users-actions"; export * from "./lib/entries-actions"; export { updateDocument } from "./lib/documents-actions"; export { POST as uploadToken } from "./app/api/blob/upload/route";',
+    contents: 'export * from "./lib/module-access"; export * from "./lib/entries"; export * from "./lib/entry-draft"; export * from "./lib/breadcrumbs"; export * from "./lib/dal"; export * from "./lib/users-actions"; export * from "./lib/entries-actions"; export { updateDocument } from "./lib/documents-actions"; export { POST as uploadToken } from "./app/api/blob/upload/route";',
     resolveDir: process.cwd(),
   },
   platform: "node", format: "cjs", bundle: true, write: false, packages: "external",
@@ -263,4 +264,94 @@ test("server enables viewing for either write permission without granting the ot
     assert.equal((await api.saveModuleAccess(value)).ok, true);
     assert.deepEqual(api.modulePermissions(state.records[0]), { ...permissions("view"), [key]: true });
   }
+});
+
+
+const validEntry = overrides => ({
+  moduleId: "m1", line: "VENTA_GENERAL", date: "2024-02-29", docType: "FACTURA", docNumber: "A1",
+  productId: "p1", supplierId: "s1", unit: "KILOGRAMO", quantity: "1", unitPrice: "10",
+  transportNoPests: true, transportClean: true, productNoPests: true, productClean: true,
+  productTemperature: true, productOdorColor: true, observations: "", ...overrides,
+});
+
+test("keypad decimal text is normalized consistently for display and server validation", () => {
+  const parsed = api.entrySchema.parse(validEntry({ quantity: ".5", unitPrice: "12." }));
+  assert.equal(parsed.quantity, "0.5");
+  assert.equal(parsed.unitPrice, "12");
+  assert.equal(api.computeTotal(".5", "12."), 6);
+  assert.equal(api.entrySchema.parse(validEntry({ unit: "CAJA", quantity: "12." })).quantity, "12");
+  assert.equal(api.entrySchema.parse(validEntry({ quantity: "000.500" })).quantity, "0.5");
+});
+
+test("malformed values and fractional whole units remain invalid", () => {
+  for (const quantity of [".", "-1", "1e3", "1..2", "1.0001", "1000000000"])
+    assert.equal(api.entrySchema.safeParse(validEntry({ quantity })).success, false);
+  assert.equal(api.entrySchema.safeParse(validEntry({ unit: "CAJA", quantity: ".5" })).success, false);
+  assert.equal(api.entrySchema.safeParse(validEntry({ unitPrice: "1.001" })).success, false);
+});
+
+test("impossible dates cannot reach a mutation or silently roll into another month", async () => {
+  for (const date of ["2026-02-31", "2026-04-31", "2026-02-29", "2026-00-15", "2026-13-01"]) {
+    assert.equal(api.isRealISO(date), false);
+    const result = await api.createEntry(validEntry({ date }));
+    assert.equal(result.ok, false);
+    assert.match(result.error, /Fecha inválida/);
+  }
+  assert.equal(api.isRealISO("2024-02-29"), true);
+  assert.equal(state.writes, 0);
+});
+
+test("large totals use exact arithmetic and are bounded by Decimal(14,2)", async () => {
+  assert.equal(api.computeTotalCents("0.005", "1"), BigInt(1));
+  assert.equal(api.computeTotalCents("999999999.999", "1000"), BigInt("99999999999900"));
+  assert.equal(api.entrySchema.safeParse(validEntry({ quantity: "999999999.999", unitPrice: "1000" })).success, true);
+  const result = await api.createEntry(validEntry({ quantity: "1000000", unitPrice: "1000000" }));
+  assert.equal(result.ok, false);
+  assert.match(result.error, /total no puede superar/);
+  assert.equal(state.writes, 0);
+});
+
+test("quantity step and server share the same limit and normalization rules", () => {
+  const normalized = api.entryNumbersSchema.parse({ unit: "KILOGRAMO", quantity: ".5", unitPrice: "12." });
+  assert.deepEqual(normalized, { unit: "KILOGRAMO", quantity: "0.5", unitPrice: "12" });
+  const overflow = api.entryNumbersSchema.safeParse({ unit: "KILOGRAMO", quantity: "1000000", unitPrice: "1000000" });
+  assert.equal(overflow.success, false);
+  assert.deepEqual(overflow.error.issues.map(i => i.path[0]), ["quantity", "unitPrice"]);
+});
+
+const draftData = { today: "2026-12-09", products: [{ id: "p1" }], suppliers: [{ id: "s1" }] };
+const draft = { step: 5, productId: "p1", supplierId: "s1", date: "2026-12-08" };
+
+test("draft recovery returns to the first missing catalog selection", () => {
+  assert.deepEqual(api.recoverEntryDraft(draft, draftData), draft);
+  assert.deepEqual(api.recoverEntryDraft(draft, { ...draftData, products: [] }), { ...draft, step: 1, productId: "" });
+  assert.deepEqual(api.recoverEntryDraft(draft, { ...draftData, suppliers: [] }), { ...draft, step: 2, supplierId: "" });
+  assert.deepEqual(api.recoverEntryDraft(draft, { ...draftData, products: [], suppliers: [] }), { ...draft, step: 1, productId: "", supplierId: "" });
+  assert.equal(draft.step, 5, "stored data is not mutated");
+});
+
+test("draft recovery repairs invalid dates and keeps earlier unfinished steps", () => {
+  assert.equal(api.recoverEntryDraft({ ...draft, date: "2026-02-31" }, draftData).step, 0);
+  assert.equal(api.recoverEntryDraft({ ...draft, date: "2026-12-10" }, draftData).date, draftData.today);
+  assert.equal(api.recoverEntryDraft({ ...draft, step: 0 }, { ...draftData, products: [] }).step, 0);
+});
+
+test("breadcrumbs identify nested forms, administration and numbered modules without exposing IDs", () => {
+  const modules = [{ number: "05", name: "Almacén (MP y PT)", slug: "05-almacen" }];
+  assert.deepEqual(api.buildBreadcrumbs("/m/05-almacen/entradas/nueva", modules).map(c => c.label),
+    ["Inicio", "Módulos", "05. Almacén (MP y PT)", "Entradas", "Nueva entrada"]);
+  const user = api.buildBreadcrumbs("/admin/usuarios/private-id", modules);
+  assert.equal(user.at(-1).label, "Detalle del usuario");
+  assert.equal(user.at(-2).href, "/admin/usuarios");
+  assert.equal(api.buildBreadcrumbs("/m/05-almacen", []).at(-1).label, "Módulo");
+});
+
+test("catalog import CLI can load the shared server audit helper without connecting to a database", () => {
+  const env = { ...process.env };
+  delete env.DATABASE_URL;
+  delete env.DATABASE_URL_UNPOOLED;
+  const result = spawnSync(process.execPath, ["--conditions=react-server", "--import", "tsx", "scripts/import-catalogs.ts"], { env, encoding: "utf8", timeout: 10000 });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /Uso: npm run db:import/);
+  assert.doesNotMatch(result.stderr, /cannot be imported|PrismaClientInitializationError|ERR_/);
 });

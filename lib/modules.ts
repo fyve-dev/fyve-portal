@@ -22,6 +22,11 @@ export const MODULES = [
   { number: "20", name: "Manejo de crisis (respuesta ante emergencias)" },
 ] as const;
 
+/** Nombre visible del módulo, siempre con su número al frente. */
+export function moduleLabel(number: string, name: string) {
+  return `${number}. ${name}`;
+}
+
 export function moduleSlug(number: string, name: string) {
   const base = name
     .normalize("NFD")

@@ -5,7 +5,6 @@ import {
   CircleCheckBig,
   ClipboardCheck,
   FileText,
-  PackageSearch,
   ReceiptText,
   Store,
   Truck,
@@ -13,11 +12,12 @@ import {
   UtensilsCrossed,
   X,
 } from "lucide-react";
-import { useDeferredValue, useMemo, useRef, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import {
   CHECK_KEYS,
   CHECKS,
   computeTotal,
+  entryNumbersSchema,
   DOC_TYPES,
   formatMoney,
   LINES,
@@ -29,13 +29,12 @@ import {
   type UnitKey,
   quantityDecimals,
 } from "@/lib/entries";
-import { cn, normalize } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 import { ProductThumb } from "@/components/catalog/product-thumb";
-import { EmptyState } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/field";
 import { DatePicker } from "@/components/ui/date-picker";
 import { applyKey, NumericKeypad } from "@/components/ui/numeric-keypad";
-import { SearchBar } from "@/components/ui/search-bar";
+import { SearchSelect } from "@/components/ui/search-select";
 import type { WizardProduct, WizardSupplier } from "./entry-wizard";
 
 // ───────────────────────── Lenguaje visual compartido ─────────────────────────
@@ -229,16 +228,6 @@ export function DocumentStep({
 
 // ───────────────────────── Paso 2: producto ─────────────────────────
 
-function searchProducts(products: WizardProduct[], q: string) {
-  const nq = normalize(q.trim());
-  if (!nq) return products;
-  const exact = products.filter((p) => p.code.toLowerCase() === nq);
-  const rest = products.filter((p) => p.code.toLowerCase() !== nq && normalize(`${p.name} ${p.code}`).includes(nq));
-  // Primero los que empiezan con lo escrito ("plá" → Plátano antes que Jugo de plátano).
-  rest.sort((a, b) => Number(!normalize(a.name).startsWith(nq)) - Number(!normalize(b.name).startsWith(nq)));
-  return [...exact, ...rest];
-}
-
 function ProductCard({ product, selected, onPick }: { product: WizardProduct; selected: boolean; onPick: () => void }) {
   return (
     <li>
@@ -277,69 +266,32 @@ export function ProductStep({
   selectedId: string;
   onPick: (id: string) => void;
 }) {
-  const [query, setQuery] = useState("");
-  const q = useDeferredValue(query);
-  const results = useMemo(() => searchProducts(products, q), [products, q]);
   const byId = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
-  const frequent = frequentIds.map((id) => byId.get(id)).filter((p): p is WizardProduct => !!p);
-  const searching = q.trim().length > 0;
+  const frequent = frequentIds.map((id) => byId.get(id)).filter((p): p is WizardProduct => !!p).slice(0, 4);
+  const options = useMemo(() => products.map((p) => ({
+    value: p.id, label: p.name, hint: `Código ${p.code}`,
+    icon: <ProductThumb product={p} sizes="40px" className="size-10 shrink-0" />,
+  })), [products]);
 
   return (
-    <div className="grid gap-6">
-      <SearchBar
-        value={query}
-        onChange={setQuery}
-        placeholder="Buscar producto por nombre o código"
-        aria-label="Buscar producto"
-        onKeyDown={(e) => {
-          if (e.key === "Enter" && results[0]) {
-            e.preventDefault();
-            e.currentTarget.blur();
-            onPick(results[0].id);
-          }
-        }}
+    <div className="grid gap-5">
+      <SearchSelect
+        label="Producto" value={selectedId} onChange={onPick} options={options}
+        placeholder="Buscar y elegir producto" searchPlaceholder="Buscar por nombre o código"
       />
-      {searching ? (
-        results.length === 0 ? (
-          <EmptyState icon={<PackageSearch />} title="Sin resultados">
-            Prueba con otro nombre o con el código. Si el producto no existe, pide al administrador que lo agregue.
-          </EmptyState>
-        ) : (
+      {frequent.length > 0 && (
+        <section>
+          <h2 className={ui.label}>Tus frecuentes</h2>
           <ul className={gridCls}>
-            {results.map((p) => (
-              <ProductCard key={p.id} product={p} selected={p.id === selectedId} onPick={() => onPick(p.id)} />
-            ))}
+            {frequent.map((p) => <ProductCard key={p.id} product={p} selected={p.id === selectedId} onPick={() => onPick(p.id)} />)}
           </ul>
-        )
-      ) : (
-        <>
-          {frequent.length > 0 && (
-            <section>
-              <h2 className={ui.label}>Tus frecuentes</h2>
-              <ul className={gridCls}>
-                {frequent.map((p) => (
-                  <ProductCard key={p.id} product={p} selected={p.id === selectedId} onPick={() => onPick(p.id)} />
-                ))}
-              </ul>
-            </section>
-          )}
-          <section>
-            <h2 className={ui.label}>Todos los productos (A–Z)</h2>
-            <ul className={gridCls}>
-              {products.map((p) => (
-                <ProductCard key={p.id} product={p} selected={p.id === selectedId} onPick={() => onPick(p.id)} />
-              ))}
-            </ul>
-          </section>
-        </>
+        </section>
       )}
     </div>
   );
 }
 
 // ───────────────────────── Paso 3: proveedor ─────────────────────────
-
-const SUPPLIER_LIMIT = 60;
 
 function SupplierRow({ supplier, selected, onPick }: { supplier: WizardSupplier; selected: boolean; onPick: () => void }) {
   return (
@@ -374,80 +326,26 @@ export function SupplierStep({
   selectedId: string;
   onPick: (id: string) => void;
 }) {
-  const [query, setQuery] = useState("");
-  const q = useDeferredValue(query);
   const byId = useMemo(() => new Map(suppliers.map((s) => [s.id, s])), [suppliers]);
-
-  const related = useMemo(() => relatedIds.map((id) => byId.get(id)).filter((s): s is WizardSupplier => !!s), [relatedIds, byId]);
-  // Proveedor ya elegido que no ha surtido este producto (p. ej. "otro producto de esta factura").
+  const related = relatedIds.map((id) => byId.get(id)).filter((s): s is WizardSupplier => !!s);
   const chosen = selectedId && !relatedIds.includes(selectedId) ? byId.get(selectedId) : undefined;
-
-  const results = useMemo(() => {
-    const nq = normalize(q.trim());
-    if (!nq) return suppliers;
-    const exact = suppliers.filter((s) => s.code.toLowerCase() === nq);
-    return [...exact, ...suppliers.filter((s) => s.code.toLowerCase() !== nq && normalize(`${s.name} ${s.code}`).includes(nq))];
-  }, [suppliers, q]);
-  const searching = q.trim().length > 0;
-  const relatedSet = new Set([...related.map((s) => s.id), ...(chosen ? [chosen.id] : [])]);
-
-  const list = (items: WizardSupplier[], label: string) => (
-    <ul role="radiogroup" aria-label={label} className="grid gap-2.5">
-      {items.map((s) => (
-        <SupplierRow key={s.id} supplier={s} selected={s.id === selectedId} onPick={() => onPick(s.id)} />
-      ))}
-    </ul>
-  );
+  const shortcuts = [...(chosen ? [chosen] : []), ...related].slice(0, 3);
+  const options = useMemo(() => suppliers.map((s) => ({ value: s.id, label: s.name, hint: `Proveedor ${s.code}` })), [suppliers]);
 
   return (
-    <div className="grid gap-6">
+    <div className="grid gap-5">
       <ProductBanner product={product} />
-      <SearchBar
-        value={query}
-        onChange={setQuery}
-        placeholder="Buscar proveedor por nombre o código"
-        aria-label="Buscar proveedor"
-        onKeyDown={(e) => {
-          if (e.key === "Enter" && searching && results[0]) {
-            e.preventDefault();
-            e.currentTarget.blur();
-            onPick(results[0].id);
-          }
-        }}
+      <SearchSelect
+        label="Proveedor" value={selectedId} onChange={onPick} options={options}
+        placeholder="Buscar y elegir proveedor" searchPlaceholder="Buscar por nombre o código"
       />
-      {searching ? (
-        results.length === 0 ? (
-          <EmptyState icon={<Truck />} title="Sin resultados">
-            Prueba con otro nombre o código. Si el proveedor no existe, pide al administrador que lo agregue.
-          </EmptyState>
-        ) : (
-          list(results.slice(0, 100), "Proveedores")
-        )
-      ) : (
-        <>
-          {chosen && (
-            <section>
-              <h2 className={ui.label}>Proveedor de este documento</h2>
-              {list([chosen], "Proveedor de este documento")}
-            </section>
-          )}
-          {related.length > 0 && (
-            <section>
-              <h2 className={ui.label}>Proveedores de este producto</h2>
-              {list(related, "Proveedores de este producto")}
-            </section>
-          )}
-          <section>
-            <h2 className={ui.label}>{relatedSet.size ? "Otros proveedores (A–Z)" : "Proveedores (A–Z)"}</h2>
-            {list(
-              suppliers.filter((s) => !relatedSet.has(s.id)).slice(0, SUPPLIER_LIMIT),
-              "Todos los proveedores",
-            )}
-            {suppliers.length > SUPPLIER_LIMIT && (
-              <p className="mt-3 text-center text-[15px] text-ink-3">Escribe en el buscador para ver los {suppliers.length} proveedores.</p>
-            )}
-          </section>
-        </>
+      {shortcuts.length > 0 && (
+        <section>
+          <h2 className={ui.label}>Proveedores sugeridos</h2>
+          <ul role="radiogroup" aria-label="Proveedores sugeridos" className="grid gap-2.5">
+            {shortcuts.map((s) => <SupplierRow key={s.id} supplier={s} selected={s.id === selectedId} onPick={() => onPick(s.id)} />)}
+          </ul>
+        </section>
       )}
     </div>
   );
@@ -482,6 +380,10 @@ export function QuantityStep({
   const qtyRef = useRef<HTMLInputElement>(null);
   const priceRef = useRef<HTMLInputElement>(null);
   const total = computeTotal(quantity || "0", unitPrice || "0");
+  const validation = entryNumbersSchema.safeParse({ unit, quantity, unitPrice });
+  const fieldError = (field: NumField) => unit && (field === "quantity" ? quantity : unitPrice) && !validation.success
+    ? validation.error.issues.find((i) => i.path[0] === field)?.message
+    : undefined;
 
   const set = (f: NumField, v: string) => (f === "quantity" ? onQuantity(v) : onUnitPrice(v));
   const value = (f: NumField) => (f === "quantity" ? quantity : unitPrice);
@@ -522,6 +424,8 @@ export function QuantityStep({
           inputMode="none"
           autoComplete="off"
           aria-label={label}
+          aria-invalid={!!fieldError(f)}
+          aria-describedby={fieldError(f) ? `entry-${f}-error` : undefined}
           value={value(f)}
           placeholder="0"
           onFocus={() => setActive(f)}
@@ -575,6 +479,7 @@ export function QuantityStep({
         {/* Captura: como un ticket — cantidad × precio = total */}
         <section aria-label="Cantidad y precio" className={cn(ui.group, "flex flex-col divide-y divide-line")}>
           {numRow("quantity", qtyRef, unit ? `Cantidad (${UNITS[unit].label.toLowerCase()}s)` : "Cantidad")}
+          {fieldError("quantity") && <p id="entry-quantity-error" role="alert" className="px-4 py-2 text-[13px] text-red-700">{fieldError("quantity")}</p>}
           {numRow(
             "unitPrice",
             priceRef,
@@ -585,13 +490,14 @@ export function QuantityStep({
                 onPointerDown={(e) => e.preventDefault()}
                 onClick={() => onUnitPrice(lastPrice)}
                 aria-label={`Usar el último precio con este proveedor: ${formatMoney(Number(lastPrice))}`}
-                className="pressable -ml-1 inline-flex h-9 items-center gap-1 self-start rounded-full bg-surface px-3 text-[13px] whitespace-nowrap text-ink-2 ring-1 ring-ink/15"
+                className="pressable inline-flex h-11 items-center gap-1 self-start rounded-full bg-surface px-3 text-[13px] whitespace-nowrap text-ink-2 ring-1 ring-ink/15"
               >
                 Último {formatMoney(Number(lastPrice))} · <span className="font-semibold text-brand-700">Usar</span>
               </button>
             ) : undefined,
             "$",
           )}
+          {fieldError("unitPrice") && <p id="entry-unitPrice-error" role="alert" className="px-4 py-2 text-[13px] text-red-700">{fieldError("unitPrice")}</p>}
           <div className="flex min-h-16 flex-1 items-center justify-between gap-3 bg-canvas px-4" aria-live="polite">
             <span className="text-[15px] font-semibold text-ink-2">Total</span>
             <span className="num-display text-[30px] font-bold">{formatMoney(total)}</span>

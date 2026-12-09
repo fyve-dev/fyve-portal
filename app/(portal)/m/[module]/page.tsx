@@ -8,11 +8,12 @@ import { DocumentList, type DocRow } from "@/components/documents/document-list"
 import { NewDocumentsButton } from "@/components/documents/new-documents";
 import { ButtonLink } from "@/components/ui/button";
 import { formsForModule } from "@/lib/forms/registry";
+import { moduleLabel } from "@/lib/modules";
 
 export async function generateMetadata({ params }: PageProps<"/m/[module]">) {
   const { module: slug } = await params;
   const mod = await prisma.module.findUnique({ where: { slug }, select: { number: true, name: true } });
-  return { title: mod ? `${mod.number}. ${mod.name}` : "Módulo" };
+  return { title: mod ? moduleLabel(mod.number, mod.name) : "Módulo" };
 }
 
 export default async function ModulePage({ params }: PageProps<"/m/[module]">) {
@@ -96,14 +97,14 @@ export default async function ModulePage({ params }: PageProps<"/m/[module]">) {
   return (
     <>
       <PageHeader
-        backHref="/"
-        backLabel="Inicio"
+        backHref="/modulos"
+        backLabel="Módulos"
         eyebrow={
           <span className="flex items-center gap-2">
-            <ModuleIcon number={mod.number} className="size-5 text-brand-600" /> Módulo {mod.number}
+            <ModuleIcon number={mod.number} className="size-5 text-brand-600" /> Módulo
           </span>
         }
-        title={mod.name}
+        title={moduleLabel(mod.number, mod.name)}
         actions={perms.canUploadDocs && <NewDocumentsButton moduleId={mod.id} moduleNumber={mod.number} />}
       />
 

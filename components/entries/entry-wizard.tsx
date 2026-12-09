@@ -25,6 +25,8 @@ import {
   buildLot,
   CHECK_KEYS,
   computeTotal,
+  entryNumbersSchema,
+  isRealISO,
   DOC_TYPES,
   formatFolio,
   formatISODate,
@@ -39,6 +41,7 @@ import {
   quantityDecimals,
 } from "@/lib/entries";
 import { cn } from "@/lib/utils";
+import { recoverEntryDraft } from "@/lib/entry-draft";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { BackLink, Card } from "@/components/ui/card";
 import {
@@ -130,9 +133,9 @@ const noopSubscribe = () => () => {};
 
 /** Borrador guardado en este iPad, o null si no hay o ya caducó. */
 function readStoredDraft(key: string): string | null {
-  const raw = sessionStorage.getItem(key);
-  if (!raw) return null;
   try {
+    const raw = sessionStorage.getItem(key);
+    if (!raw) return null;
     const { savedAt } = JSON.parse(raw) as { savedAt: number };
     return Date.now() - savedAt > DRAFT_TTL ? null : raw;
   } catch {
@@ -188,10 +191,11 @@ export function EntryWizard({ data }: { data: WizardData }) {
 
   useEffect(() => {
     if (!touched || result) return;
-    sessionStorage.setItem(
-      storageKey,
-      JSON.stringify({ savedAt: Date.now(), draft: d }),
-    );
+    try {
+      sessionStorage.setItem(storageKey, JSON.stringify({ savedAt: Date.now(), draft: d }));
+    } catch {
+      // La captura sigue funcionando si el dispositivo bloquea el almacenamiento.
+    }
   }, [d, touched, result, storageKey]);
 
   // Cada paso empieza arriba.
@@ -220,6 +224,7 @@ export function EntryWizard({ data }: { data: WizardData }) {
   const blocker = (step: number): string | null => {
     switch (step) {
       case 0:
+        if (!isRealISO(d.date)) return "Elige una fecha válida";
         if (d.date > data.today) return "La fecha no puede ser futura";
         if (!d.docType) return "Elige remisión o factura";
         if (!d.docNumber.trim()) return "Escribe el número del documento";
@@ -228,14 +233,10 @@ export function EntryWizard({ data }: { data: WizardData }) {
         return product ? null : "Elige un producto";
       case 2:
         return supplier ? null : "Elige un proveedor";
-      case 3:
-        if (!d.unit) return "Elige la unidad";
-        if (!(Number(d.quantity) > 0)) return "Escribe la cantidad";
-        if (quantityDecimals(d.unit) === 0 && d.quantity.includes("."))
-          return `La cantidad en ${UNITS[d.unit].label.toLowerCase()}s debe ser entera`;
-        if (d.unitPrice === "" || !Number.isFinite(Number(d.unitPrice)))
-          return "Escribe el precio unitario";
-        return null;
+      case 3: {
+        const check = entryNumbersSchema.safeParse(d);
+        return check.success ? null : check.error.issues[0].message;
+      }
       case 4:
         if (CHECK_KEYS.some((k) => d.checks[k] == null))
           return "Responde cada punto o toca «Todo está correcto»";
@@ -286,28 +287,33 @@ export function EntryWizard({ data }: { data: WizardData }) {
       }
     }
     setSaving(true);
-    const res = await createEntry({
-      moduleId: data.moduleId,
-      line: d.line,
-      date: d.date,
-      docType: d.docType as DocTypeKey,
-      docNumber: d.docNumber,
-      productId: d.productId,
-      supplierId: d.supplierId,
-      unit: d.unit as UnitKey,
-      quantity: d.quantity,
-      unitPrice: d.unitPrice,
-      ...(Object.fromEntries(CHECK_KEYS.map((k) => [k, d.checks[k] === true])) as Record<CheckKey, boolean>),
-      observations: allOk ? "" : d.observations,
-    });
-    setSaving(false);
-    if (!res.ok || !res.data) {
-      toast.error(res.ok ? "No se pudo registrar" : res.error);
-      return;
+    try {
+      const res = await createEntry({
+        moduleId: data.moduleId,
+        line: d.line,
+        date: d.date,
+        docType: d.docType as DocTypeKey,
+        docNumber: d.docNumber,
+        productId: d.productId,
+        supplierId: d.supplierId,
+        unit: d.unit as UnitKey,
+        quantity: d.quantity,
+        unitPrice: d.unitPrice,
+        ...(Object.fromEntries(CHECK_KEYS.map((k) => [k, d.checks[k] === true])) as Record<CheckKey, boolean>),
+        observations: allOk ? "" : d.observations,
+      });
+      if (!res.ok || !res.data) {
+        toast.error(res.ok ? "No se pudo registrar" : res.error);
+        return;
+      }
+      try { sessionStorage.removeItem(storageKey); } catch { /* El registro ya se guardó. */ }
+      setResult({ ...res.data, snapshot: d });
+      router.refresh(); // frecuentes y proveedores por producto incluyen esta entrada
+    } catch {
+      toast.error("No se pudo conectar para registrar la entrada. Intenta de nuevo.");
+    } finally {
+      setSaving(false);
     }
-    sessionStorage.removeItem(storageKey);
-    setResult({ ...res.data, snapshot: d });
-    router.refresh(); // frecuentes y proveedores por producto incluyen esta entrada
   };
 
   /** Otro producto del mismo documento: conserva fecha, documento y proveedor. */
@@ -454,22 +460,27 @@ export function EntryWizard({ data }: { data: WizardData }) {
               : ""}
             .
           </p>
-          <Button variant="secondary" onClick={() => setDraftDismissed(true)}>
+          <Button variant="secondary" onClick={() => {
+            try { sessionStorage.removeItem(storageKey); } catch { /* Almacenamiento no disponible. */ }
+            setDraftDismissed(true);
+          }}>
             Descartar
           </Button>
           <Button
             variant="brand"
             onClick={() => {
               setTouched(true);
-              setD({
+              const recovered = recoverEntryDraft({
                 ...emptyDraft(data),
                 ...stored,
-                date: stored.date > data.today ? data.today : stored.date,
                 // Borradores anteriores guardaban "sin marcar" como false: sin observación, es "sin responder".
                 checks: Object.fromEntries(
                   CHECK_KEYS.map((k) => [k, stored.checks?.[k] === false && !stored.observations ? null : (stored.checks?.[k] ?? null)]),
                 ) as Record<CheckKey, boolean | null>,
-              });
+              }, data);
+              setD(recovered);
+              if (stored.productId && !recovered.productId) toast.info("El producto del borrador ya no está disponible. Elige otro.");
+              else if (stored.supplierId && !recovered.supplierId) toast.info("El proveedor del borrador ya no está disponible. Elige otro.");
             }}
           >
             Continuar

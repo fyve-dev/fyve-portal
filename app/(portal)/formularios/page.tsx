@@ -2,6 +2,7 @@ import { ClipboardList, PackagePlus } from "lucide-react";
 import { requireUser } from "@/lib/dal";
 import { loadForms } from "@/lib/explorer";
 import { ModuleIcon } from "@/lib/module-icons";
+import { moduleLabel } from "@/lib/modules";
 import { Card, EmptyState, PageHeader } from "@/components/ui/card";
 import { ButtonLink } from "@/components/ui/button";
 
@@ -36,7 +37,7 @@ export default async function FormsPage() {
                 </div>
                 <div className="mt-auto flex items-center gap-2 text-[13px] text-ink-3">
                   <ModuleIcon number={f.moduleNumber} className="size-4" />
-                  Módulo {f.moduleNumber} · {f.moduleName}
+                  {moduleLabel(f.moduleNumber, f.moduleName)}
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   {f.canSubmit ? (

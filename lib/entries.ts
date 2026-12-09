@@ -91,29 +91,64 @@ export const formatFolio = (formatCode: string, folio: number) => `${formatCode}
 /** Decimales permitidos en la cantidad: solo el kilo se fracciona; piezas, cajas, bultos y manojos son enteros. */
 export const quantityDecimals = (unit: UnitKey | "") => (unit === "KILOGRAMO" ? 3 : 0);
 
-/** Total en centavos, sin errores de punto flotante: cantidad (≤ 3 decimales) × precio (≤ 2 decimales). */
-export function computeTotal(quantity: string, unitPrice: string): number {
-  const q = Number(quantity);
-  const p = Number(unitPrice);
-  if (!Number.isFinite(q) || !Number.isFinite(p)) return 0;
-  // q en milésimas × p en centavos = cienmilésimas de peso; redondeo a centavos.
-  const milli = Math.round(q * 1000);
-  const cents = Math.round(p * 100);
-  return Math.round((milli * cents) / 1000) / 100;
+/** Convierte entradas del teclado como «12.» o «.5» a decimales canónicos. */
+export function normalizeDecimalText(value: string) {
+  const text = value.trim();
+  if (!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(text)) return text;
+  const [whole, fraction = ""] = text.split(".");
+  const integer = whole.replace(/^0+(?=\d)/, "") || "0";
+  const decimals = fraction.replace(/0+$/, "");
+  return decimals ? `${integer}.${decimals}` : integer;
 }
 
-/** Número decimal en texto ("12", "12.5"). */
+export const MAX_ENTRY_TOTAL_CENTS = BigInt("99999999999999"); // Decimal(14,2)
+export const MAX_ENTRY_TOTAL = Number(MAX_ENTRY_TOTAL_CENTS) / 100;
+
+/** Redondeo exacto a centavos, incluso si el producto excede Number.MAX_SAFE_INTEGER. */
+export function computeTotalCents(quantity: string, unitPrice: string): bigint {
+  const q = normalizeDecimalText(quantity);
+  const p = normalizeDecimalText(unitPrice);
+  if (!/^\d{1,9}(?:\.\d{1,3})?$/.test(q) || !/^\d{1,9}(?:\.\d{1,2})?$/.test(p)) return BigInt(0);
+  const scaled = (value: string, digits: number) => {
+    const [whole, fraction = ""] = value.split(".");
+    return BigInt(whole + fraction.padEnd(digits, "0"));
+  };
+  return (scaled(q, 3) * scaled(p, 2) + BigInt(500)) / BigInt(1000);
+}
+
+export function computeTotal(quantity: string, unitPrice: string): number {
+  return Number(computeTotalCents(quantity, unitPrice)) / 100;
+}
+
+/** El filtro y la captura comparten la validación de días reales. */
+export const isRealISO = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`)) && new Date(`${s}T00:00:00Z`).toISOString().startsWith(s);
+
 const decimalText = (maxDecimals: number, msg: string) =>
-  z
-    .string()
-    .trim()
-    .regex(new RegExp(`^\\d{1,9}(\\.\\d{1,${maxDecimals}})?$`), msg);
+  z.string().transform(normalizeDecimalText).pipe(z.string().regex(new RegExp(`^\\d{1,9}(\\.\\d{1,${maxDecimals}})?$`), msg));
+
+const entryNumbersShape = {
+  unit: z.enum(["PIEZA", "CAJA", "BULTO", "MANOJO", "KILOGRAMO"], "Elige la unidad"),
+  quantity: decimalText(3, "Cantidad inválida").refine((s) => Number(s) > 0, "La cantidad debe ser mayor a 0"),
+  unitPrice: decimalText(2, "Precio inválido"),
+};
+
+function validateEntryNumbers(d: { unit: UnitKey; quantity: string; unitPrice: string }, ctx: z.RefinementCtx) {
+  if (quantityDecimals(d.unit) === 0 && d.quantity.includes("."))
+    ctx.addIssue({ code: "custom", path: ["quantity"], message: `La cantidad en ${UNITS[d.unit].label.toLowerCase()}s debe ser un número entero` });
+  if (computeTotalCents(d.quantity, d.unitPrice) > MAX_ENTRY_TOTAL_CENTS) {
+    const message = `El total no puede superar ${formatMoney(MAX_ENTRY_TOTAL)}`;
+    ctx.addIssue({ code: "custom", path: ["quantity"], message });
+    ctx.addIssue({ code: "custom", path: ["unitPrice"], message });
+  }
+}
+
+export const entryNumbersSchema = z.object(entryNumbersShape).superRefine(validateEntryNumbers);
 
 export const entrySchema = z
   .object({
     moduleId: z.string().min(1),
     line: z.enum(["VENTA_GENERAL", "FOOD_SERVICE"]),
-    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha inválida"),
+    date: z.string().refine(isRealISO, "Fecha inválida"),
     docType: z.enum(["REMISION", "FACTURA"], "Elige remisión o factura"),
     docNumber: z
       .string()
@@ -123,9 +158,7 @@ export const entrySchema = z
       .transform((s) => s.toUpperCase()),
     productId: z.string().min(1, "Elige un producto"),
     supplierId: z.string().min(1, "Elige un proveedor"),
-    unit: z.enum(["PIEZA", "CAJA", "BULTO", "MANOJO", "KILOGRAMO"], "Elige la unidad"),
-    quantity: decimalText(3, "Cantidad inválida").refine((s) => Number(s) > 0, "La cantidad debe ser mayor a 0"),
-    unitPrice: decimalText(2, "Precio inválido"),
+    ...entryNumbersShape,
     transportNoPests: z.boolean(),
     transportClean: z.boolean(),
     productNoPests: z.boolean(),
@@ -139,8 +172,7 @@ export const entrySchema = z
       .transform((s) => s || null),
   })
   .superRefine((d, ctx) => {
-    if (quantityDecimals(d.unit) === 0 && d.quantity.includes("."))
-      ctx.addIssue({ code: "custom", path: ["quantity"], message: `La cantidad en ${UNITS[d.unit].label.toLowerCase()}s debe ser un número entero` });
+    validateEntryNumbers(d, ctx);
     if (d.date > todayISO()) ctx.addIssue({ code: "custom", path: ["date"], message: "La fecha no puede ser futura" });
     const allOk = CHECK_KEYS.every((k) => d[k]);
     if (!allOk && !d.observations)
@@ -177,9 +209,7 @@ export type EntryFilters = {
 export const EMPTY_FILTERS: EntryFilters = { from: "", to: "", product: "", supplier: "", user: "", line: "all", status: "all" };
 export const FILTER_KEYS = Object.keys(EMPTY_FILTERS) as (keyof EntryFilters)[];
 
-const ISO_RE = /^\d{4}-\d{2}-\d{2}$/;
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
-const isRealISO = (s: string) => ISO_RE.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`)) && new Date(`${s}T00:00:00Z`).toISOString().startsWith(s);
 
 /** Lee los filtros de la URL; lo que no es válido se ignora (no truena con URLs editadas a mano). */
 export function parseEntryFilters(sp: Record<string, string | string[] | undefined>): EntryFilters {

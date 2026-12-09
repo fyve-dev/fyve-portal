@@ -1,6 +1,7 @@
 import { Download, ExternalLink } from "lucide-react";
 import { notFound } from "next/navigation";
 import { requireModule } from "@/lib/dal";
+import { moduleLabel } from "@/lib/modules";
 import { statusMeta, typeLabel } from "@/lib/documents";
 import { prisma } from "@/lib/prisma";
 import { formatBytes, formatDateTime } from "@/lib/utils";
@@ -28,7 +29,7 @@ export default async function DocumentPage({ params }: PageProps<"/m/[module]/do
     <>
       <PageHeader
         backHref={`/m/${mod.slug}`}
-        backLabel={`${mod.number}. ${mod.name}`}
+        backLabel={moduleLabel(mod.number, mod.name)}
         eyebrow={
           <span className="flex items-center gap-2">
             {doc.code && <span className="font-mono">{doc.code}</span>}

@@ -20,12 +20,17 @@ export function VoidEntryButton({ entryId, label }: { entryId: string; label: st
   const confirm = async () => {
     setSaving(true);
     setError(null);
-    const res = await voidEntry({ id: entryId, reason });
-    setSaving(false);
-    if (!res.ok) return setError(res.error);
-    toast.success("Entrada anulada");
-    setOpen(false);
-    router.refresh();
+    try {
+      const res = await voidEntry({ id: entryId, reason });
+      if (!res.ok) return setError(res.error);
+      toast.success("Entrada anulada");
+      setOpen(false);
+      router.refresh();
+    } catch {
+      setError("No se pudo conectar para anular la entrada. Intenta de nuevo.");
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (

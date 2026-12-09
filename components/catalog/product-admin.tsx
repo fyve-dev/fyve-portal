@@ -143,12 +143,17 @@ function ProductDialog({ product, open, onClose }: { product: AdminProduct | "ne
   const save = async () => {
     setSaving(true);
     setError(null);
-    const res = isNew ? await createProduct({ code, name }) : await updateProduct({ id: p!.id, code, name });
-    setSaving(false);
-    if (!res.ok) return setError(res.error);
-    toast.success(isNew ? "Producto creado" : "Cambios guardados");
-    router.refresh();
-    onClose();
+    try {
+      const res = isNew ? await createProduct({ code, name }) : await updateProduct({ id: p!.id, code, name });
+      if (!res.ok) return setError(res.error);
+      toast.success(isNew ? "Producto creado" : "Cambios guardados");
+      router.refresh();
+      onClose();
+    } catch {
+      toast.error("No se pudo guardar el producto. Intenta de nuevo.");
+    } finally {
+      setSaving(false);
+    }
   };
 
   const changePhoto = async (file: File) => {
@@ -171,23 +176,33 @@ function ProductDialog({ product, open, onClose }: { product: AdminProduct | "ne
   const removePhoto = async () => {
     if (!p) return;
     setPhotoBusy(true);
-    const res = await setProductPhoto({ id: p.id, url: null });
-    setPhotoBusy(false);
-    if (!res.ok) return toast.error(res.error);
-    toast.success("Foto quitada");
-    router.refresh();
+    try {
+      const res = await setProductPhoto({ id: p.id, url: null });
+      if (!res.ok) return toast.error(res.error);
+      toast.success("Foto quitada");
+      router.refresh();
+    } catch {
+      toast.error("No se pudo quitar la foto. Intenta de nuevo.");
+    } finally {
+      setPhotoBusy(false);
+    }
   };
 
   const toggleActive = async () => {
     if (!p) return;
     setArchiving(true);
-    const res = await setProductActive({ id: p.id, active: !p.active });
-    setArchiving(false);
-    setConfirmArchive(false);
-    if (!res.ok) return toast.error(res.error);
-    toast.success(p.active ? "Producto archivado" : "Producto restaurado");
-    router.refresh();
-    onClose();
+    try {
+      const res = await setProductActive({ id: p.id, active: !p.active });
+      setConfirmArchive(false);
+      if (!res.ok) return toast.error(res.error);
+      toast.success(p.active ? "Producto archivado" : "Producto restaurado");
+      router.refresh();
+      onClose();
+    } catch {
+      toast.error("No se pudo cambiar el estado del producto. Intenta de nuevo.");
+    } finally {
+      setArchiving(false);
+    }
   };
 
   return (

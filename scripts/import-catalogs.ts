@@ -10,7 +10,9 @@
  * - Proveedores cuyo nombre dice "NO USAR" se crean archivados.
  * - Las columnas de usuario/contraseña del ERP no se leen.
  */
-import { PrismaClient, type Prisma } from "@prisma/client";
+import type { Prisma } from "@prisma/client";
+import { prisma } from "../lib/prisma";
+import { audit } from "../lib/audit";
 import { basename } from "node:path";
 import { parseArgs } from "node:util";
 import { CODE_RE, pick, SUPPLIER_FIELDS, productSchema, supplierSchema, type SupplierFields } from "../lib/catalog";
@@ -30,7 +32,6 @@ if (!args.products && !args.suppliers) {
   process.exit(1);
 }
 
-const prisma = new PrismaClient();
 
 // ───────────────────────── Productos ─────────────────────────
 
@@ -211,8 +212,8 @@ async function main() {
         });
         for (const s of suppliers.toUpdate) await tx.supplier.update({ where: { code: s.code }, data: pick(s, SUPPLIER_KEYS) });
       }
-      await tx.auditLog.create({
-        data: {
+      await audit(
+        {
           userId: null,
           action: "catalog.import",
           entity: "Catalog",
@@ -222,7 +223,8 @@ async function main() {
             suppliers: suppliers ? { file: basename(args.suppliers!), created: suppliers.created, updated: suppliers.updated } : null,
           },
         },
-      });
+        tx,
+      );
     },
     { timeout: 120_000 },
   );

@@ -5,6 +5,7 @@ import { requireModule } from "@/lib/dal";
 import { compareCodes, dateToISO, isoToDate, parseEntryFilters, todayISO } from "@/lib/entries";
 import { formsForModule } from "@/lib/forms/registry";
 import { prisma } from "@/lib/prisma";
+import { moduleLabel } from "@/lib/modules";
 import { ButtonLink } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/card";
 import { EntryList, type EntryRow, type FilterOptions } from "@/components/entries/entry-list";
@@ -77,7 +78,7 @@ export default async function EntriesPage({ params, searchParams }: PageProps<"/
     <>
       <PageHeader
         backHref={`/m/${mod.slug}`}
-        backLabel={mod.name}
+        backLabel={moduleLabel(mod.number, mod.name)}
         eyebrow={`Módulo ${mod.number} · ${form.codes.join(" / ")}`}
         title={form.title}
         actions={
