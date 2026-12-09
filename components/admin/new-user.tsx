@@ -39,7 +39,13 @@ export function NewUserButton() {
 
   return (
     <>
-      <Button onClick={() => setOpen(true)}>
+      <Button
+        onClick={() => {
+          setRole("employee");
+          setError(null);
+          setOpen(true);
+        }}
+      >
         <Plus /> Nuevo usuario
       </Button>
       <Dialog

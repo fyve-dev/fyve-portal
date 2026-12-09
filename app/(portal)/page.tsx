@@ -4,6 +4,9 @@ import { prisma } from "@/lib/prisma";
 import { Card, EmptyState, PageHeader } from "@/components/ui/card";
 import { HomeExplorer, type HomeDoc, type HomeModule } from "@/components/shell/home-explorer";
 
+/** Tope de documentos que se envían al buscador de Inicio (de sobra para FYVE; si se rebasa, se avisa). */
+const SEARCH_LIMIT = 5000;
+
 export default async function HomePage() {
   const user = await requireUser();
   const modules = await getAccessibleModules(user);
@@ -11,22 +14,31 @@ export default async function HomePage() {
 
   // Solo documentos de módulos a los que el usuario tiene acceso (la búsqueda se hace en el cliente,
   // así es instantánea y no distingue acentos).
-  const docs = await prisma.document.findMany({
-    where: { moduleId: { in: moduleIds }, status: { not: "OBSOLETO" } },
-    select: {
-      id: true,
-      code: true,
-      title: true,
-      moduleId: true,
-      currentVersion: { select: { mimeType: true } },
-    },
-    orderBy: [{ code: "asc" }, { title: "asc" }],
-    take: 3000,
-  });
+  const [counts, docs] = await Promise.all([
+    // Conteos aparte: siempre exactos, aunque la lista de búsqueda tenga tope.
+    prisma.document.groupBy({
+      by: ["moduleId"],
+      where: { moduleId: { in: moduleIds }, status: { not: "OBSOLETO" } },
+      _count: true,
+    }),
+    prisma.document.findMany({
+      where: { moduleId: { in: moduleIds }, status: { not: "OBSOLETO" } },
+      select: {
+        id: true,
+        code: true,
+        title: true,
+        moduleId: true,
+        currentVersion: { select: { mimeType: true } },
+      },
+      orderBy: [{ code: "asc" }, { title: "asc" }],
+      take: SEARCH_LIMIT + 1,
+    }),
+  ]);
+  const truncated = docs.length > SEARCH_LIMIT;
+  if (truncated) docs.length = SEARCH_LIMIT;
 
   const byId = new Map(modules.map((m) => [m.id, m]));
-  const countBy = new Map<string, number>();
-  for (const d of docs) countBy.set(d.moduleId, (countBy.get(d.moduleId) ?? 0) + 1);
+  const countBy = new Map(counts.map((c) => [c.moduleId, c._count]));
 
   const homeModules: HomeModule[] = modules.map((m) => ({
     id: m.id,
@@ -59,7 +71,7 @@ export default async function HomePage() {
           </EmptyState>
         </Card>
       ) : (
-        <HomeExplorer modules={homeModules} docs={homeDocs} />
+        <HomeExplorer modules={homeModules} docs={homeDocs} truncated={truncated} />
       )}
     </>
   );

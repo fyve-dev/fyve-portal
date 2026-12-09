@@ -143,7 +143,15 @@ export function EditDocumentButton({ doc }: { doc: EditableDoc }) {
 
   return (
     <>
-      <Button variant="secondary" onClick={() => setOpen(true)}>
+      <Button
+        variant="secondary"
+        onClick={() => {
+          // Al abrir parte siempre del documento guardado: lo cancelado antes no se arrastra.
+          setType(doc.type);
+          setStatus(doc.status);
+          setOpen(true);
+        }}
+      >
         <Pencil /> Editar
       </Button>
       <Dialog open={open} onClose={() => setOpen(false)} dismissible={!pending} title="Editar documento">

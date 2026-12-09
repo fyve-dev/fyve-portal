@@ -18,7 +18,7 @@ const MAX_DOC_RESULTS = 30;
  * La búsqueda es instantánea y sin acentos: filtra módulos (número o nombre) y
  * documentos (código o título) de los módulos a los que el usuario tiene acceso.
  */
-export function HomeExplorer({ modules, docs }: { modules: HomeModule[]; docs: HomeDoc[] }) {
+export function HomeExplorer({ modules, docs, truncated = false }: { modules: HomeModule[]; docs: HomeDoc[]; truncated?: boolean }) {
   const [query, setQuery] = useState("");
   const q = useDeferredValue(query);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -70,7 +70,11 @@ export function HomeExplorer({ modules, docs }: { modules: HomeModule[]; docs: H
           </h2>
           {hits.length === 0 ? (
             <Card>
-              <EmptyState title="Ningún documento coincide">Prueba con el código (ej. PCAL-17) o una palabra del título.</EmptyState>
+              <EmptyState title="Ningún documento coincide">
+                {truncated
+                  ? "Hay demasiados documentos para buscarlos todos desde Inicio. Abre el módulo y busca ahí."
+                  : "Prueba con el código (ej. PCAL-17) o una palabra del título."}
+              </EmptyState>
             </Card>
           ) : (
             <Card className="overflow-hidden">
@@ -96,6 +100,11 @@ export function HomeExplorer({ modules, docs }: { modules: HomeModule[]; docs: H
                   </li>
                 ))}
               </ul>
+              {truncated && (
+                <p className="border-t border-line px-4 py-3 text-sm text-ink-3">
+                  Inicio busca solo en parte de los documentos. Si no ves el que buscas, búscalo dentro de su módulo.
+                </p>
+              )}
               {total > hits.length && (
                 <p className="border-t border-line px-4 py-3 text-sm text-ink-3">
                   Mostrando {hits.length} de {total}. Escribe más para afinar la búsqueda.
