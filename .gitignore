@@ -39,3 +39,7 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# datos del cliente (catálogos con RFC/CURP, PDFs de referencia): no se versionan
+/*.xlsx
+/*.pdf

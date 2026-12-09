@@ -4,6 +4,9 @@ import { headers } from "next/headers";
 import { forbidden, notFound, redirect } from "next/navigation";
 import { auth } from "./auth";
 import { prisma } from "./prisma";
+import { modulePermissions, type ModulePermissions } from "./module-access";
+
+export type { ModulePermissions } from "./module-access";
 
 export type CurrentUser = {
   id: string;
@@ -14,21 +17,7 @@ export type CurrentUser = {
   isAdmin: boolean;
 };
 
-export type ModulePermissions = {
-  canView: boolean;
-  canUploadDocs: boolean;
-  canSubmitForms: boolean;
-  canSignAsInspector: boolean;
-  canApprove: boolean;
-};
-
-const FULL_ACCESS: ModulePermissions = {
-  canView: true,
-  canUploadDocs: true,
-  canSubmitForms: true,
-  canSignAsInspector: true,
-  canApprove: true,
-};
+const FULL_ACCESS: ModulePermissions = { canView: true, canUploadDocs: true, canSubmitForms: true };
 
 /** Usuario de la sesión o null. Deduplicado por request. */
 export const getSessionUser = cache(async (): Promise<CurrentUser | null> => {
@@ -84,13 +73,7 @@ export const requireModule = cache(async (slug: string) => {
     where: { userId_moduleId: { userId: user.id, moduleId: mod.id } },
   });
   if (!access?.canView) forbidden();
-  const perms: ModulePermissions = {
-    canView: access.canView,
-    canUploadDocs: access.canUploadDocs,
-    canSubmitForms: access.canSubmitForms,
-    canSignAsInspector: access.canSignAsInspector,
-    canApprove: access.canApprove,
-  };
+  const perms = modulePermissions(access);
   return { user, module: mod, perms };
 });
 
@@ -108,11 +91,5 @@ export async function getModulePerms(user: CurrentUser, moduleId: string): Promi
     where: { userId_moduleId: { userId: user.id, moduleId } },
   });
   if (!access?.canView) return null;
-  return {
-    canView: access.canView,
-    canUploadDocs: access.canUploadDocs,
-    canSubmitForms: access.canSubmitForms,
-    canSignAsInspector: access.canSignAsInspector,
-    canApprove: access.canApprove,
-  };
+  return modulePermissions(access);
 }

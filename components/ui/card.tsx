@@ -29,7 +29,7 @@ export function PageHeader({
   backLabel?: ReactNode;
 }) {
   return (
-    <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
+    <header className="mb-5 flex flex-wrap items-end justify-between gap-4">
       <div className="min-w-0">
         {backHref && <BackLink href={backHref}>{backLabel}</BackLink>}
         {eyebrow && <div className="mb-1 text-[15px] font-medium text-ink-3">{eyebrow}</div>}
@@ -42,11 +42,14 @@ export function PageHeader({
 }
 
 /** Píldora de regreso de 44 px, como el botón "atrás" de iPadOS. */
-export function BackLink({ href, children }: { href: string; children: ReactNode }) {
+export function BackLink({ href, children, className }: { href: string; children: ReactNode; className?: string }) {
   return (
     <Link
       href={href}
-      className="pressable chrome mb-3 inline-flex h-11 max-w-full items-center gap-1 rounded-full pr-4 pl-2 text-base font-medium text-brand-700 hover:bg-brand-50 active:bg-brand-100"
+      className={cn(
+        "pressable chrome mb-2 inline-flex h-11 max-w-full items-center gap-1 rounded-full pr-4 pl-2 text-base font-medium text-brand-700 hover:bg-brand-50 active:bg-brand-100",
+        className,
+      )}
     >
       <ChevronLeft className="size-6 shrink-0" />
       <span className="truncate">{children}</span>

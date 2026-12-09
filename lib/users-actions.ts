@@ -8,6 +8,7 @@ import { audit } from "./audit";
 import { requireAdmin } from "./dal";
 import type { ActionResult } from "./documents-actions";
 import { prisma } from "./prisma";
+import { hasCompleteModules, moduleAccessSchema } from "./module-access";
 
 const username = z
   .string()
@@ -188,53 +189,53 @@ export async function setUserActive(raw: z.input<typeof activeSchema>): Promise<
   }
 }
 
-const accessRow = z.object({
-  moduleId: z.string().min(1),
-  canView: z.boolean(),
-  canUploadDocs: z.boolean(),
-  canSubmitForms: z.boolean(),
-  canSignAsInspector: z.boolean(),
-  canApprove: z.boolean(),
-});
-const accessSchema = z.object({ userId: z.string().min(1), rows: z.array(accessRow).max(100) });
-
-/** Reemplaza la matriz de permisos del usuario. Una fila sin canView = sin acceso. */
-export async function saveModuleAccess(input: z.input<typeof accessSchema>): Promise<ActionResult> {
-  const parsed = accessSchema.safeParse(input);
+/** Guarda permisos independientes sin borrar filas ni modificar permisos heredados. */
+export async function saveModuleAccess(input: z.input<typeof moduleAccessSchema>): Promise<ActionResult> {
+  const parsed = moduleAccessSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "Datos inválidos" };
   try {
     const admin = await requireAdmin();
     const { userId, rows } = parsed.data;
-    const user = await prisma.user.findUnique({ where: { id: userId } });
-    if (!user) return { ok: false, error: "Usuario no encontrado" };
-    const before = await prisma.moduleAccess.findMany({ where: { userId } });
-
-    // Sin "ver", ningún otro permiso aplica.
-    const granted = rows.filter((r) => r.canView);
     await prisma.$transaction(async (tx) => {
-      await tx.moduleAccess.deleteMany({ where: { userId } });
-      if (granted.length) await tx.moduleAccess.createMany({ data: granted.map((r) => ({ ...r, userId })) });
+      const user = await tx.user.findUnique({ where: { id: userId } });
+      if (!user) throw new Error("Usuario no encontrado");
+      if (user.role === "admin") throw new Error("Los administradores ya tienen acceso completo.");
+      const modules = await tx.module.findMany({ select: { id: true } });
+      if (!hasCompleteModules(rows, modules))
+        throw new Error("La lista de módulos cambió o está incompleta. Recarga la página e intenta de nuevo.");
+
+      const select = {
+        moduleId: true, canView: true, canUploadDocs: true, canSubmitForms: true,
+        canSignAsInspector: true, canApprove: true,
+      } as const;
+      const before = await tx.moduleAccess.findMany({ where: { userId }, select });
+      const existing = new Map(before.map((r) => [r.moduleId, r]));
+      for (const row of rows) {
+        const { moduleId, ...data } = row;
+        const previous = existing.get(row.moduleId);
+        if (!previous && !data.canView) continue;
+        if (previous && previous.canView === data.canView && previous.canUploadDocs === data.canUploadDocs && previous.canSubmitForms === data.canSubmitForms) continue;
+        await tx.moduleAccess.upsert({
+          where: { userId_moduleId: { userId, moduleId: row.moduleId } },
+          create: { userId, moduleId, ...data },
+          update: data,
+        });
+      }
+      const after = await tx.moduleAccess.findMany({ where: { userId }, select });
       await audit(
         {
           userId: admin.id,
           action: "user.update_access",
           entity: "User",
           entityId: userId,
-          summary: `Actualizó los permisos de ${user.username} (${granted.length} módulos)`,
-          before: before.map((r) => ({
-            moduleId: r.moduleId,
-            canView: r.canView,
-            canUploadDocs: r.canUploadDocs,
-            canSubmitForms: r.canSubmitForms,
-            canSignAsInspector: r.canSignAsInspector,
-            canApprove: r.canApprove,
-          })),
-          after: granted,
+          summary: `Actualizó los permisos de ${user.username} (${rows.filter((r) => r.canView).length} módulos)`,
+          before,
+          after,
         },
         tx,
       );
-    });
-    revalidatePath("/admin/usuarios", "layout");
+    }, { timeout: 15000 });
+    revalidatePath("/", "layout");
     return { ok: true };
   } catch (e) {
     return fail(e);

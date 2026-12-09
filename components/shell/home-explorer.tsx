@@ -4,6 +4,7 @@ import { ChevronRight, Search, X } from "lucide-react";
 import Link from "next/link";
 import { useDeferredValue, useMemo, useRef, useState } from "react";
 import { ModuleIcon } from "@/lib/module-icons";
+import { moduleLabel } from "@/lib/modules";
 import { normalize } from "@/lib/utils";
 import { Card, EmptyState } from "@/components/ui/card";
 import { FileIcon } from "@/components/documents/file-icon";
@@ -92,7 +93,7 @@ export function HomeExplorer({ modules, docs, truncated = false }: { modules: Ho
                           <span className="font-medium">{d.title}</span>
                         </div>
                         <div className="mt-0.5 truncate text-sm text-ink-3">
-                          {d.moduleNumber}. {d.moduleName}
+                          {moduleLabel(d.moduleNumber, d.moduleName)}
                         </div>
                       </div>
                       <ChevronRight className="size-5 shrink-0 text-ink-3" />
@@ -141,12 +142,9 @@ function ModuleGrid({ modules }: { modules: HomeModule[] }) {
                 <div className="grid size-14 shrink-0 place-items-center rounded-2xl bg-brand-50 text-brand-700">
                   <ModuleIcon number={m.number} className="size-8" strokeWidth={1.75} />
                 </div>
-                <span className="rounded-lg bg-ink/[0.05] px-2 py-0.5 font-mono text-[15px] font-semibold text-ink-2 tabular-nums">
-                  {m.number}
-                </span>
               </div>
               <div className="min-w-0">
-                <div className="text-[17px] leading-snug font-semibold text-pretty">{m.name}</div>
+                <div className="text-[17px] leading-snug font-semibold text-pretty">{moduleLabel(m.number, m.name)}</div>
                 <div className="mt-1 text-sm text-ink-3">
                   {m.docCount === 0 ? "Sin documentos" : m.docCount === 1 ? "1 documento" : `${m.docCount} documentos`}
                 </div>

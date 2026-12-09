@@ -1,31 +1,39 @@
 import Image from "next/image";
 import Link from "next/link";
 import { getAccessibleModules, requireUser } from "@/lib/dal";
+import { formsForModule } from "@/lib/forms/registry";
+import { cn } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/card";
-import { MobileNav, SidebarNav, type NavModule } from "./sidebar-nav";
+import { MobileNav, SidebarNav } from "./sidebar-nav";
+import { RAIL } from "./rail";
+import { SidebarToggle } from "./shell-frame";
 import { UserMenu } from "./user-menu";
 
 export async function Sidebar() {
   const user = await requireUser();
   const modules = await getAccessibleModules(user);
-  const nav: NavModule[] = modules.map((m) => ({ slug: m.slug, number: m.number, name: m.name }));
+  // Rutas de formularios: dentro de ellas se marca "Formularios" (no "Módulos").
+  const formPrefixes = modules.flatMap((m) => formsForModule(m.number).map((f) => `/m/${m.slug}/${f.slug}`));
   const userInfo = { name: user.name, username: user.username, isAdmin: user.isAdmin };
 
   const content = (
     <>
-      <SidebarNav modules={nav} isAdmin={user.isAdmin} />
+      <SidebarNav formPrefixes={formPrefixes} isAdmin={user.isAdmin} />
       <UserMenu user={userInfo} />
     </>
   );
 
   return (
     <>
-      {/* Escritorio */}
-      <aside className="no-print sticky top-0 hidden h-dvh flex-col border-r border-line bg-[hsl(240_6%_95%)] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] lg:flex">
-        <Brand />
+      {/* Escritorio / iPad horizontal: contraíble a una barra de iconos */}
+      <aside className="no-print sticky top-0 hidden h-dvh min-w-0 flex-col overflow-hidden border-r border-line bg-[hsl(240_6%_95%)] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] lg:flex">
+        <div className="flex items-center gap-1 py-3 pr-2 pl-1 lg:group-data-[collapsed]/shell:flex-col lg:group-data-[collapsed]/shell:px-0">
+          <Brand />
+          <SidebarToggle />
+        </div>
         {content}
       </aside>
-      {/* Móvil */}
+      {/* Móvil / iPad vertical */}
       <MobileNav brand={<Brand />}>{content}</MobileNav>
     </>
   );
@@ -33,11 +41,18 @@ export async function Sidebar() {
 
 function Brand() {
   return (
-    <Link href="/" className="chrome flex min-h-11 items-center gap-3 px-5 pt-5 pb-4 max-lg:inline-flex max-lg:px-1 max-lg:py-0">
-      <Image src="/fyve-logo.png" alt="" width={36} height={36} className="rounded-full" />
-      <div className="leading-tight">
+    <Link
+      href="/"
+      title="Inicio"
+      className={cn(
+        "chrome flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-xl px-3 max-lg:inline-flex max-lg:px-1",
+        "lg:group-data-[collapsed]/shell:flex-none lg:group-data-[collapsed]/shell:px-0",
+      )}
+    >
+      <Image src="/fyve-logo.png" alt="" width={36} height={36} className="shrink-0 rounded-full" />
+      <div className={cn("min-w-0 leading-tight whitespace-nowrap", RAIL.hide)}>
         <div className="text-[17px] font-semibold tracking-[-0.01em]">FYVE</div>
-        <div className="text-[13px] text-ink-3">Portal de Calidad</div>
+        <div className="truncate text-[13px] text-ink-3">Portal de Calidad</div>
       </div>
     </Link>
   );
@@ -45,9 +60,9 @@ function Brand() {
 
 export function SidebarSkeleton() {
   return (
-    <aside className="no-print hidden h-dvh flex-col gap-2 border-r border-line bg-[hsl(240_6%_95%)] p-5 lg:flex">
-      <Skeleton className="mb-4 h-8 w-32" />
-      {Array.from({ length: 12 }).map((_, i) => (
+    <aside className="no-print hidden h-dvh flex-col gap-2 border-r border-line bg-[hsl(240_6%_95%)] p-4 lg:flex">
+      <Skeleton className="mb-4 h-9 w-32" />
+      {Array.from({ length: 8 }).map((_, i) => (
         <Skeleton key={i} className="h-9" />
       ))}
     </aside>

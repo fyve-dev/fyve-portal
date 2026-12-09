@@ -30,11 +30,11 @@ export function UserMenu({ user }: { user: { name: string; username: string; isA
   }
 
   return (
-    <div className="chrome flex items-center gap-3 border-t border-line px-4 py-3">
-      <div className="grid size-10 shrink-0 place-items-center rounded-full bg-ink text-sm font-semibold text-white">
+    <div className="chrome flex items-center gap-3 border-t border-line px-4 py-3 lg:group-data-[collapsed]/shell:flex-col lg:group-data-[collapsed]/shell:gap-1.5 lg:group-data-[collapsed]/shell:px-0">
+      <div title={user.name} className="grid size-10 shrink-0 place-items-center rounded-full bg-ink text-sm font-semibold text-white">
         {initials}
       </div>
-      <div className="min-w-0 flex-1 leading-tight">
+      <div className="min-w-0 flex-1 leading-tight lg:group-data-[collapsed]/shell:hidden">
         <div className="truncate text-[15px] font-medium">{user.name}</div>
         <div className="truncate text-[13px] text-ink-3">
           @{user.username} · {user.isAdmin ? "Administrador" : "Empleado"}

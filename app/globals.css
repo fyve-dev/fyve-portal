@@ -34,6 +34,8 @@
 @layer base {
   html {
     -webkit-text-size-adjust: 100%;
+    /* Reserva el canal de la barra de desplazamiento: el ancho no "brinca" entre páginas cortas y largas. */
+    scrollbar-gutter: stable;
     color-scheme: light;
   }
   body {
@@ -50,7 +52,7 @@
     text-wrap: balance;
   }
   h1 {
-    font-size: 2rem;
+    font-size: 1.75rem;
     line-height: 1.15;
     letter-spacing: -0.022em;
   }
@@ -154,6 +156,8 @@
 
 /* Tarjeta navegable: se eleva un poco al pasar el puntero, se hunde al presionar. */
 .lift {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
   transition:
     transform 260ms var(--ease-out-quint),
     box-shadow 260ms var(--ease-out-quint),
@@ -378,5 +382,91 @@ dialog.sheet[data-closing]::backdrop {
   }
   to {
     opacity: 0.15;
+  }
+}
+
+/* ───────────────────────── Popover del calendario ─────────────────────────
+ * Nace del campo que lo abrió (origen = esquina del campo) y se va por el mismo camino.
+ * Abajo del campo: baja desde él; arriba: sube desde él.
+ */
+.date-pop {
+  animation: date-pop-in-down 200ms var(--ease-out-quint);
+}
+.date-pop[data-place="up"] {
+  animation-name: date-pop-in-up;
+}
+.date-pop[data-closing] {
+  animation: date-pop-out-down 140ms cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+.date-pop[data-place="up"][data-closing] {
+  animation-name: date-pop-out-up;
+}
+@keyframes date-pop-in-down {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.95);
+  }
+}
+@keyframes date-pop-in-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.95);
+  }
+}
+@keyframes date-pop-out-down {
+  to {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.97);
+  }
+}
+@keyframes date-pop-out-up {
+  to {
+    opacity: 0;
+    transform: translateY(4px) scale(0.97);
+  }
+}
+
+/* ───────────────────────── Pasos de un formulario ─────────────────────────
+ * Insinúa la dirección: "Siguiente" trae el contenido desde la derecha, "Anterior" desde la
+ * izquierda. Corto y sin rebote (nadie lanzó nada); no bloquea toques durante la animación.
+ */
+.step-forward {
+  animation: step-in-forward 260ms var(--ease-out-quint);
+}
+.step-back {
+  animation: step-in-back 260ms var(--ease-out-quint);
+}
+@keyframes step-in-forward {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+}
+@keyframes step-in-back {
+  from {
+    opacity: 0;
+    transform: translateX(-24px);
+  }
+}
+
+/* Números grandes (cantidades, totales, lote): tracking negativo como los títulos. */
+.num-display {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.015em;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* Mismo aviso visual, sin desplazamiento: cross-fade corto. */
+  .date-pop,
+  .date-pop[data-place="up"] {
+    animation: fade-in 120ms ease;
+  }
+  .date-pop[data-closing],
+  .date-pop[data-place="up"][data-closing] {
+    animation: fade-out 100ms ease forwards;
+  }
+  .step-forward,
+  .step-back {
+    animation: fade-in 150ms ease;
   }
 }

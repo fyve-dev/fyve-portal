@@ -50,3 +50,16 @@ export const INLINE_SAFE_TYPES = new Set(["application/pdf", "image/png", "image
 export const baseContentType = (ct: string | null | undefined) => (ct ?? "").split(";")[0].trim().toLowerCase();
 
 export const isAllowedContentType = (ct: string) => ALLOWED_CONTENT_TYPES.includes(baseContentType(ct));
+
+/** Fotos de productos del catálogo (las sube un administrador; se reducen en el navegador). */
+export const PRODUCT_PHOTO_PREFIX = "catalog/products/";
+export const PRODUCT_PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];
+export const MAX_PHOTO_BYTES = 10 * 1024 * 1024; // 10 MB
+
+/** URL para mostrar la foto de un producto: directa si el store es público; si no, por el servidor. */
+export function productPhotoSrc(p: { id: string; photoUrl: string | null; updatedAt?: string | Date }) {
+  if (!p.photoUrl) return null;
+  if (BLOB_ACCESS === "public") return p.photoUrl;
+  const v = p.updatedAt ? new Date(p.updatedAt).getTime() : 0;
+  return `/api/products/${p.id}/photo?v=${v}`;
+}
