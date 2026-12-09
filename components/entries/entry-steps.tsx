@@ -6,13 +6,14 @@ import {
   ClipboardCheck,
   FileText,
   ReceiptText,
+  PackageSearch,
   Store,
   Truck,
   TriangleAlert,
   UtensilsCrossed,
   X,
 } from "lucide-react";
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useDeferredValue, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   CHECK_KEYS,
   CHECKS,
@@ -29,12 +30,13 @@ import {
   type UnitKey,
   quantityDecimals,
 } from "@/lib/entries";
-import { cn } from "@/lib/utils";
+import { cn, normalize } from "@/lib/utils";
 import { ProductThumb } from "@/components/catalog/product-thumb";
 import { Textarea } from "@/components/ui/field";
 import { DatePicker } from "@/components/ui/date-picker";
 import { applyKey, NumericKeypad } from "@/components/ui/numeric-keypad";
-import { SearchSelect } from "@/components/ui/search-select";
+import { SearchBar } from "@/components/ui/search-bar";
+import { EmptyState } from "@/components/ui/card";
 import type { WizardProduct, WizardSupplier } from "./entry-wizard";
 
 // ───────────────────────── Lenguaje visual compartido ─────────────────────────
@@ -228,6 +230,16 @@ export function DocumentStep({
 
 // ───────────────────────── Paso 2: producto ─────────────────────────
 
+function searchProducts(products: WizardProduct[], q: string) {
+  const nq = normalize(q.trim());
+  if (!nq) return products;
+  const exact = products.filter((p) => p.code.toLowerCase() === nq);
+  const rest = products.filter((p) => p.code.toLowerCase() !== nq && normalize(`${p.name} ${p.code}`).includes(nq));
+  // Primero los que empiezan con lo escrito ("plá" → Plátano antes que Jugo de plátano).
+  rest.sort((a, b) => Number(!normalize(a.name).startsWith(nq)) - Number(!normalize(b.name).startsWith(nq)));
+  return [...exact, ...rest];
+}
+
 function ProductCard({ product, selected, onPick }: { product: WizardProduct; selected: boolean; onPick: () => void }) {
   return (
     <li>
@@ -266,27 +278,65 @@ export function ProductStep({
   selectedId: string;
   onPick: (id: string) => void;
 }) {
+  const [query, setQuery] = useState("");
+  const q = useDeferredValue(query);
+  const results = useMemo(() => searchProducts(products, q), [products, q]);
   const byId = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
-  const frequent = frequentIds.map((id) => byId.get(id)).filter((p): p is WizardProduct => !!p).slice(0, 4);
-  const options = useMemo(() => products.map((p) => ({
-    value: p.id, label: p.name, hint: `Código ${p.code}`,
-    icon: <ProductThumb product={p} sizes="40px" className="size-10 shrink-0" />,
-  })), [products]);
+  const frequent = frequentIds.map((id) => byId.get(id)).filter((p): p is WizardProduct => !!p);
+  const searching = q.trim().length > 0;
+  const frequentSet = new Set(frequent.map((p) => p.id));
 
   return (
-    <div className="grid gap-5">
-      <SearchSelect
-        label="Producto" value={selectedId} onChange={onPick} options={options}
-        placeholder="Buscar y elegir producto" searchPlaceholder="Buscar por nombre o código"
+    <div className="grid gap-6">
+      <SearchBar
+        value={query}
+        onChange={setQuery}
+        placeholder="Buscar producto por nombre o código"
+        aria-label="Buscar producto"
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && results[0]) {
+            e.preventDefault();
+            e.currentTarget.blur();
+            onPick(results[0].id);
+          }
+        }}
       />
-      {frequent.length > 0 && (
-        <section>
-          <h2 className={ui.label}>Tus frecuentes</h2>
+      <div role="region" aria-label="Opciones de producto" tabIndex={0} className="grid max-h-[min(34rem,calc(100dvh-26rem))] min-h-40 content-start gap-5 overflow-y-auto overscroll-contain p-1">
+      {searching ? (
+        results.length === 0 ? (
+          <EmptyState icon={<PackageSearch />} title="Sin resultados">
+            Prueba con otro nombre o con el código. Si el producto no existe, pide al administrador que lo agregue.
+          </EmptyState>
+        ) : (
           <ul className={gridCls}>
-            {frequent.map((p) => <ProductCard key={p.id} product={p} selected={p.id === selectedId} onPick={() => onPick(p.id)} />)}
+            {results.map((p) => (
+              <ProductCard key={p.id} product={p} selected={p.id === selectedId} onPick={() => onPick(p.id)} />
+            ))}
           </ul>
-        </section>
+        )
+      ) : (
+        <>
+          {frequent.length > 0 && (
+            <section>
+              <h2 className={ui.label}>Tus frecuentes</h2>
+              <ul className={gridCls}>
+                {frequent.map((p) => (
+                  <ProductCard key={p.id} product={p} selected={p.id === selectedId} onPick={() => onPick(p.id)} />
+                ))}
+              </ul>
+            </section>
+          )}
+          <section>
+            <h2 className={ui.label}>{frequent.length ? "Otros productos (A–Z)" : "Productos (A–Z)"}</h2>
+            <ul className={gridCls}>
+              {products.filter((p) => !frequentSet.has(p.id)).map((p) => (
+                <ProductCard key={p.id} product={p} selected={p.id === selectedId} onPick={() => onPick(p.id)} />
+              ))}
+            </ul>
+          </section>
+        </>
       )}
+      </div>
     </div>
   );
 }
@@ -326,27 +376,80 @@ export function SupplierStep({
   selectedId: string;
   onPick: (id: string) => void;
 }) {
+  const [query, setQuery] = useState("");
+  const q = useDeferredValue(query);
   const byId = useMemo(() => new Map(suppliers.map((s) => [s.id, s])), [suppliers]);
-  const related = relatedIds.map((id) => byId.get(id)).filter((s): s is WizardSupplier => !!s);
+
+  const related = useMemo(() => relatedIds.map((id) => byId.get(id)).filter((s): s is WizardSupplier => !!s), [relatedIds, byId]);
+  // Proveedor ya elegido que no ha surtido este producto (p. ej. "otro producto de esta factura").
   const chosen = selectedId && !relatedIds.includes(selectedId) ? byId.get(selectedId) : undefined;
-  const shortcuts = [...(chosen ? [chosen] : []), ...related].slice(0, 3);
-  const options = useMemo(() => suppliers.map((s) => ({ value: s.id, label: s.name, hint: `Proveedor ${s.code}` })), [suppliers]);
+
+  const results = useMemo(() => {
+    const nq = normalize(q.trim());
+    if (!nq) return suppliers;
+    const exact = suppliers.filter((s) => s.code.toLowerCase() === nq);
+    return [...exact, ...suppliers.filter((s) => s.code.toLowerCase() !== nq && normalize(`${s.name} ${s.code}`).includes(nq))];
+  }, [suppliers, q]);
+  const searching = q.trim().length > 0;
+  const relatedSet = new Set([...related.map((s) => s.id), ...(chosen ? [chosen.id] : [])]);
+
+  const list = (items: WizardSupplier[], label: string) => (
+    <ul role="radiogroup" aria-label={label} className="grid gap-2.5">
+      {items.map((s) => (
+        <SupplierRow key={s.id} supplier={s} selected={s.id === selectedId} onPick={() => onPick(s.id)} />
+      ))}
+    </ul>
+  );
 
   return (
-    <div className="grid gap-5">
+    <div className="grid gap-6">
       <ProductBanner product={product} />
-      <SearchSelect
-        label="Proveedor" value={selectedId} onChange={onPick} options={options}
-        placeholder="Buscar y elegir proveedor" searchPlaceholder="Buscar por nombre o código"
+      <SearchBar
+        value={query}
+        onChange={setQuery}
+        placeholder="Buscar proveedor por nombre o código"
+        aria-label="Buscar proveedor"
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && searching && results[0]) {
+            e.preventDefault();
+            e.currentTarget.blur();
+            onPick(results[0].id);
+          }
+        }}
       />
-      {shortcuts.length > 0 && (
-        <section>
-          <h2 className={ui.label}>Proveedores sugeridos</h2>
-          <ul role="radiogroup" aria-label="Proveedores sugeridos" className="grid gap-2.5">
-            {shortcuts.map((s) => <SupplierRow key={s.id} supplier={s} selected={s.id === selectedId} onPick={() => onPick(s.id)} />)}
-          </ul>
-        </section>
+      <div role="region" aria-label="Opciones de proveedor" tabIndex={0} className="grid max-h-[min(34rem,calc(100dvh-32rem))] min-h-40 content-start gap-5 overflow-y-auto overscroll-contain p-1">
+      {searching ? (
+        results.length === 0 ? (
+          <EmptyState icon={<Truck />} title="Sin resultados">
+            Prueba con otro nombre o código. Si el proveedor no existe, pide al administrador que lo agregue.
+          </EmptyState>
+        ) : (
+          list(results, "Proveedores")
+        )
+      ) : (
+        <>
+          {chosen && (
+            <section>
+              <h2 className={ui.label}>Proveedor de este documento</h2>
+              {list([chosen], "Proveedor de este documento")}
+            </section>
+          )}
+          {related.length > 0 && (
+            <section>
+              <h2 className={ui.label}>Más usados para este producto</h2>
+              {list(related, "Proveedores de este producto")}
+            </section>
+          )}
+          <section>
+            <h2 className={ui.label}>{relatedSet.size ? "Otros proveedores (A–Z)" : "Proveedores (A–Z)"}</h2>
+            {list(
+              suppliers.filter((s) => !relatedSet.has(s.id)),
+              "Todos los proveedores",
+            )}
+          </section>
+        </>
       )}
+      </div>
     </div>
   );
 }
