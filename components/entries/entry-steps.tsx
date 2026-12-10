@@ -407,7 +407,7 @@ export function SupplierStep({
       <SearchBar
         value={query}
         onChange={setQuery}
-        placeholder="Buscar proveedor por nombre o código"
+        placeholder="Nombre comercial o código del proveedor"
         aria-label="Buscar proveedor"
         onKeyDown={(e) => {
           if (e.key === "Enter" && searching && results[0]) {
@@ -421,7 +421,7 @@ export function SupplierStep({
       {searching ? (
         results.length === 0 ? (
           <EmptyState icon={<Truck />} title="Sin resultados">
-            Prueba con otro nombre o código. Si el proveedor no existe, pide al administrador que lo agregue.
+            Prueba con otro nombre comercial o código. Si el proveedor no existe, pide al administrador que lo agregue.
           </EmptyState>
         ) : (
           list(results, "Proveedores")

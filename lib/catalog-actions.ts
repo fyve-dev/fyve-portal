@@ -206,6 +206,8 @@ export async function updateSupplier(input: z.input<typeof updateSupplierSchema>
       return { ok: false, error: `Ya existe un proveedor con el código ${d.code}` };
 
     const prev = pick(before, SUPPLIER_FIELDS);
+    // Un formulario anterior puede omitir el campo; solo un vacío explícito lo borra.
+    if (d.legalName === undefined) d.legalName = before.legalName;
     if (SUPPLIER_FIELDS.every((k) => (prev[k] ?? null) === (d[k] ?? null))) return { ok: true }; // sin cambios
     await prisma.$transaction(async (tx) => {
       await tx.supplier.update({ where: { id }, data: d });

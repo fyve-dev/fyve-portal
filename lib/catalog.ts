@@ -32,6 +32,7 @@ export const supplierSchema = z.object({
     .string()
     .transform(cleanText)
     .pipe(z.string().min(2, "Escribe el nombre").max(160, "Máximo 160 caracteres")),
+  legalName: opt(160).optional(),
   rfc: opt(13).transform((s) => s?.toUpperCase() ?? null),
   curp: opt(18).transform((s) => s?.toUpperCase() ?? null),
   contactName: opt(120),
@@ -51,6 +52,7 @@ export const supplierSchema = z.object({
 
 export type SupplierFields = z.output<typeof supplierSchema>;
 export const SUPPLIER_OPTIONAL_FIELDS = [
+  "legalName",
   "rfc",
   "curp",
   "contactName",

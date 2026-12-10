@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "test:permissions": "node --test tests/module-access.test.mjs",
+    "test:suppliers": "node --test tests/supplier.test.mjs",
     "permissions:impact": "node --env-file=.env scripts/permission-impact.mjs",
     "postinstall": "prisma generate",
     "db:migrate": "prisma migrate dev",

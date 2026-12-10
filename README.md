@@ -60,3 +60,15 @@ Las pruebas usan autenticación y base de datos simuladas, sin navegador ni cone
 Para verificar compilación sin ejecutar migraciones, usa `npx next build` después de `nvm use 22`. `npm run build` ejecuta `prisma migrate deploy` y puede aplicar otras migraciones pendientes. No uses `migrate dev`, reset ni seed contra producción.
 
 Se puede revertir el código sin restaurar el esquema. Los permisos guardados permanecen en las tres columnas existentes y sus valores anteriores están en la auditoría. Revertir al modelo original de cinco permisos restablece también el comportamiento anterior de Dirección.
+
+## Proveedores: nombre comercial y razón social
+
+`Supplier.name` conserva los nombres existentes como nombre comercial obligatorio. `Supplier.legalName` guarda la razón social opcional (hasta 160 caracteres); para personas físicas puede contener el nombre completo con el que facturan. Un valor vacío explícito la borra; omitir el campo en una actualización conserva su valor. Las acciones registran ambos nombres en la auditoría dentro de la misma transacción.
+
+El catálogo administrativo muestra y permite buscar ambos nombres. Entradas sigue usando el nombre comercial y sus registros históricos conservan sus snapshots. El Excel actual sigue interpretando `nom_prov` como nombre comercial y nunca sobrescribe una razón social guardada manualmente.
+
+La migración `20261210074440_supplier_legal_name` solo agrega una columna nullable; no modifica filas existentes. Antes de desplegar, confirmar un respaldo recuperable y revisar `npx prisma migrate status`: `migrate deploy` aplica **todas** las migraciones pendientes. Aplicar el conjunto revisado con `npx prisma migrate deploy` antes de activar el código nuevo. El build de despliegue actual ya ejecuta ese comando; los builds de preview que compartan producción también pueden migrarla y deben evitarse hasta revisar el cambio. Para validar código sin migrar, usar `npx next build` directamente.
+
+Generar o ensayar migraciones exclusivamente en PostgreSQL temporal, fijando **ambas** variables `DATABASE_URL` y `DATABASE_URL_UNPOOLED` a esa base. Nunca ejecutar `migrate dev`, reset, seed o `db push` contra producción. Verificar después del despliegue que los nombres comerciales se conservan y que ambos campos guardan correctamente. Para revertir la aplicación, conservar la columna nueva y sus datos: el código anterior es compatible con la columna adicional.
+
+Pruebas sin conexión a base de datos: `npm run test:suppliers` (después de `nvm use 22`). Cubren validación, creación, edición, borrado explícito, compatibilidad con formularios anteriores, permisos, rollback de auditoría e importación Excel.
