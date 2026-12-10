@@ -19,6 +19,7 @@ const prisma = {
     },
     update: async ({ data }) => {
       assert.equal(state.inTransaction, true);
+      state.lastSupplierUpdate = structuredClone(data);
       Object.assign(state.supplier, data);
       return structuredClone(state.supplier);
     },
@@ -29,6 +30,7 @@ const prisma = {
     state.audits.push(structuredClone(data));
   } },
   $transaction: async (fn) => {
+    await state.beforeTransaction?.();
     const before = structuredClone({ supplier: state.supplier, audits: state.audits });
     state.inTransaction = true;
     try { return await fn(prisma); }
@@ -59,7 +61,7 @@ const input = changes => ({
   ...Object.fromEntries(api.SUPPLIER_OPTIONAL_FIELDS.filter(k => k !== "legalName").map(k => [k, ""])),
   code: "S1", name: "Frutas Don Pedro", ...changes,
 });
-beforeEach(() => Object.assign(state, { admin: true, supplier: null, audits: [], failAudit: false, inTransaction: false }));
+beforeEach(() => Object.assign(state, { admin: true, supplier: null, audits: [], failAudit: false, inTransaction: false, beforeTransaction: null, lastSupplierUpdate: null }));
 
 test("commercial name is required and fiscal name is optional, normalized and bounded", () => {
   assert.equal(api.supplierSchema.parse(input()).legalName, undefined);
@@ -99,6 +101,24 @@ test("omitting fiscal name on an unchanged supplier is a no-op", async () => {
   await api.createSupplier(input({ legalName: "Pedro García López" }));
   assert.equal((await api.updateSupplier({ id: "supplier", ...input() })).ok, true);
   assert.equal(state.audits.length, 1);
+});
+
+test("omitted fiscal name never overwrites another admin's concurrent save and audit uses the saved row", async () => {
+  await api.createSupplier(input({ legalName: "Original razón social" }));
+  for (const [index, optionalField] of [{}, { legalName: undefined }].entries()) {
+    const concurrentName = `Razón social de otro administrador ${index}`;
+    state.beforeTransaction = () => {
+      state.supplier.legalName = concurrentName;
+      state.beforeTransaction = null;
+    };
+    const name = `Nombre comercial actualizado ${index}`;
+    assert.equal((await api.updateSupplier({ id: "supplier", ...input({ name, ...optionalField }) })).ok, true);
+    assert.equal(Object.hasOwn(state.lastSupplierUpdate, "legalName"), false);
+    assert.equal(state.supplier.legalName, concurrentName);
+    assert.equal(state.supplier.name, name);
+    assert.equal(state.audits.at(-1).after.legalName, concurrentName);
+    assert.equal(state.audits.at(-1).after.name, name);
+  }
 });
 
 test("invalid and unauthorized requests cannot change either name", async () => {
