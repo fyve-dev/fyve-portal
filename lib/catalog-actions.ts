@@ -206,9 +206,12 @@ export async function updateSupplier(input: z.input<typeof updateSupplierSchema>
       return { ok: false, error: `Ya existe un proveedor con el código ${d.code}` };
 
     const prev = pick(before, SUPPLIER_FIELDS);
-    if (SUPPLIER_FIELDS.every((k) => (prev[k] ?? null) === (d[k] ?? null))) return { ok: true }; // sin cambios
+    // Omitir el campo no debe escribir un valor leído antes de otro guardado concurrente.
+    // Solo un vacío explícito lo borra (validado como null).
+    if (d.legalName === undefined) delete d.legalName;
+    if (SUPPLIER_FIELDS.every((k) => d[k] === undefined || (prev[k] ?? null) === (d[k] ?? null))) return { ok: true }; // sin cambios
     await prisma.$transaction(async (tx) => {
-      await tx.supplier.update({ where: { id }, data: d });
+      const saved = await tx.supplier.update({ where: { id }, data: d });
       await audit(
         {
           userId: admin.id,
@@ -217,7 +220,7 @@ export async function updateSupplier(input: z.input<typeof updateSupplierSchema>
           entityId: id,
           summary: `Editó el proveedor ${before.code} ${before.name}`,
           before: prev,
-          after: d,
+          after: pick(saved, SUPPLIER_FIELDS),
         },
         tx,
       );

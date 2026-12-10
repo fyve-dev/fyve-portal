@@ -9,7 +9,7 @@ export default async function SuppliersAdminPage() {
   await requireAdmin();
   const suppliers = await prisma.supplier.findMany({
     orderBy: { name: "asc" },
-    select: { id: true, code: true, name: true, rfc: true, city: true, phone: true, active: true },
+    select: { id: true, code: true, name: true, legalName: true, rfc: true, city: true, phone: true, active: true },
   });
   return (
     <>

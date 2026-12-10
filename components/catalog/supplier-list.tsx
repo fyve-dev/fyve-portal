@@ -13,6 +13,7 @@ export type SupplierRow = {
   id: string;
   code: string;
   name: string;
+  legalName: string | null;
   rfc: string | null;
   city: string | null;
   phone: string | null;
@@ -35,7 +36,7 @@ export function SupplierList({ suppliers }: { suppliers: SupplierRow[] }) {
     const nq = normalize(q.trim());
     return suppliers
       .filter((s) => s.active === (tab === "active"))
-      .filter((s) => !nq || normalize(`${s.code} ${s.name} ${s.rfc ?? ""}`).includes(nq))
+      .filter((s) => !nq || normalize(`${s.code} ${s.name} ${s.legalName ?? ""} ${s.rfc ?? ""}`).includes(nq))
       .sort((a, b) => {
         if (nq && a.code.toLowerCase() === nq) return -1;
         if (nq && b.code.toLowerCase() === nq) return 1;
@@ -49,7 +50,7 @@ export function SupplierList({ suppliers }: { suppliers: SupplierRow[] }) {
         <SearchBar
           value={query}
           onChange={setQuery}
-          placeholder="Buscar por nombre, código o RFC"
+          placeholder="Nombre comercial, razón social, código o RFC"
           aria-label="Buscar proveedores"
         />
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -71,7 +72,7 @@ export function SupplierList({ suppliers }: { suppliers: SupplierRow[] }) {
       <Card className="overflow-hidden">
         {filtered.length === 0 ? (
           <EmptyState icon={<Truck />} title={q ? "Sin resultados" : "No hay proveedores aquí"}>
-            {q && "Prueba con otro nombre, código o RFC."}
+            {q && "Prueba con otro nombre comercial, razón social, código o RFC."}
           </EmptyState>
         ) : (
           <ul className="divide-y divide-line">
@@ -89,6 +90,7 @@ export function SupplierList({ suppliers }: { suppliers: SupplierRow[] }) {
                       <span className="font-medium">{s.name}</span>
                       {!s.active && <Badge tone="amber">Archivado</Badge>}
                     </div>
+                    {s.legalName && <p className="break-words text-sm text-ink-2">{s.legalName}</p>}
                     <div className="truncate text-sm text-ink-3">{[s.rfc, s.city, s.phone].filter(Boolean).join(" · ") || "Sin datos de contacto"}</div>
                   </div>
                   <ChevronRight className="size-5 shrink-0 text-ink-3" />

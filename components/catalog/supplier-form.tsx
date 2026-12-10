@@ -113,8 +113,22 @@ export function SupplierForm({ supplier }: { supplier?: SupplierFormData }) {
         <Field label="Código" htmlFor="s-code" error={err("code")}>
           <Input {...bind("code")} required maxLength={16} autoCapitalize="characters" autoCorrect="off" spellCheck={false} />
         </Field>
-        <Field label="Nombre o razón social" htmlFor="s-name" error={err("name")}>
+        <Field
+          label="Nombre comercial"
+          htmlFor="s-name"
+          error={err("name")}
+          hint="Si no tiene nombre comercial, escribe el nombre de la persona."
+        >
           <Input {...bind("name")} required maxLength={160} autoCapitalize="characters" />
+        </Field>
+        <Field
+          label="Razón social (opcional)"
+          htmlFor="s-legalName"
+          error={err("legalName")}
+          hint="Para personas físicas, escribe el nombre completo con el que factura."
+          className="sm:col-span-2"
+        >
+          <Input {...bind("legalName")} maxLength={160} autoCapitalize="characters" />
         </Field>
         <Field label="RFC" htmlFor="s-rfc" error={err("rfc")}>
           <Input {...bind("rfc")} maxLength={13} autoCapitalize="characters" autoCorrect="off" spellCheck={false} />

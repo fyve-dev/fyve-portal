@@ -231,7 +231,8 @@ model Product {
 model Supplier {
   id           String   @id @default(cuid())
   code         String   @unique // cve_prov del ERP
-  name         String
+  name         String   // nombre comercial
+  legalName    String?  // razón social o nombre fiscal de la persona física
   rfc          String?
   curp         String?
   contactName  String?

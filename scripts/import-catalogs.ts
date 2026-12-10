@@ -148,6 +148,7 @@ async function readSuppliers(file: string) {
   return { items: [...out.values()], skipped };
 }
 
+// El Excel actual no trae razón social: nunca sobrescribir legalName al actualizar.
 const SUPPLIER_KEYS = [
   "name",
   "rfc",
