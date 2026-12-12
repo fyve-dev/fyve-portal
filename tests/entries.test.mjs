@@ -40,3 +40,9 @@ test("Conformes is not counted as an active filter nor written to the URL", () =
   assert.equal(e.activeFilterCount({ ...e.EMPTY_FILTERS, status: "nc" }), 1);
   assert.equal(e.filtersToSearch({ ...e.EMPTY_FILTERS, status: "void" }), "status=void");
 });
+
+test("lote = product code first, then the 3-digit julian day of the entry date", () => {
+  assert.equal(e.buildLot("2026-12-08", "276"), "276-342");
+  assert.equal(e.buildLot("2026-01-05", "109"), "109-005", "julian day is zero-padded to 3 digits");
+  assert.equal(e.buildLot("2024-12-31", "1"), "1-366", "leap years reach day 366");
+});

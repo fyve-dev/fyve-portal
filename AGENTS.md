@@ -54,7 +54,7 @@ Employees use the portal mostly **on an iPad** (portrait and landscape, touch, o
 - **Forms (registros)**: declared per module in `lib/forms/registry.ts` and built in code under `/m/<module>/<slug>`. The first one is **Entradas** (module 05, FCAL-04 Venta general / FCAL-03 Food Service): an iPad wizard (`components/entries/*`), list, detail and void.
   - Model: `StockEntry`, with snapshots of product and supplier names. One product per record; "Agregar otro producto de esta factura" keeps the document.
   - Folio: per format, via `FolioCounter` (atomic `INSERT … ON CONFLICT`).
-  - **Lote = julian day of the entry date (3 digits) + product code** (`buildLot`, e.g. 8 Dec + 276 → `342-276`).
+  - **Lote = product code + julian day of the entry date (3 digits)** (`buildLot`, e.g. product 276 on 8 Dec → `276-342`). Client confirmed this order (code first).
   - Failed quality checks require an observation and the record is flagged **No conforme**.
   - Records are never deleted: they are voided (`voidedAt`, admin only).
   - Numeric fields use the on-screen `NumericKeypad` (iPads have no numbers-only keyboard).
