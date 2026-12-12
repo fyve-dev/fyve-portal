@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { formatISODate, isRealISO } from "@/lib/entries";
 import { createHygieneCheck, type CreatedHygieneCheck, type WorkerData } from "@/lib/hygiene-actions";
-import { CRITERIA, CRITERIA_KEYS, formatHygieneFolio, HYGIENE_FORMAT, longDate, RULES_NOTE, type CriterionKey } from "@/lib/hygiene";
+import { CRITERIA, CRITERIA_KEYS, addDays, BACKDATE_DAYS, formatHygieneFolio, HYGIENE_FORMAT, longDate, REINCIDENCE_DAYS, RULES_NOTE, type CriterionKey } from "@/lib/hygiene";
 import { cn } from "@/lib/utils";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { BackLink, Card } from "@/components/ui/card";
@@ -20,6 +20,8 @@ export type HygieneWizardData = {
   userId: string;
   userName: string;
   today: string;
+  /** Fecha más antigua que se puede capturar. */
+  minDate: string;
   workers: WizardWorker[];
   /** Quiénes vinieron en la última revisión (se preseleccionan). */
   lastPresentIds: string[];
@@ -154,6 +156,7 @@ export function HygieneWizard({ data }: { data: HygieneWizardData }) {
     if (step === 0) {
       if (!isRealISO(d.date)) return "Elige una fecha válida";
       if (d.date > data.today) return "La fecha no puede ser futura";
+      if (d.date < data.minDate) return `Solo se pueden capturar los últimos ${BACKDATE_DAYS} días`;
       if (takenId) return "Este día ya tiene revisión";
       if (present.length === 0) return d.date === data.today ? "Marca quién vino hoy" : "Marca quién vino ese día";
       return null;
@@ -350,7 +353,7 @@ export function HygieneWizard({ data }: { data: HygieneWizardData }) {
               // Solo trabajadores que siguen activos; la fecha se revalida en el paso 1.
               const ids = new Set(workers.map((w) => w.id));
               const kept = (stored.present ?? []).filter((id) => ids.has(id));
-              const date = isRealISO(stored.date) && stored.date <= data.today ? stored.date : data.today;
+              const date = isRealISO(stored.date) && stored.date <= data.today && stored.date >= data.minDate ? stored.date : data.today;
               const answers = Object.fromEntries(Object.entries(stored.answers ?? {}).filter(([id]) => ids.has(id)));
               // Retoma en el primer trabajador pendiente (en el orden de revisión).
               const order = workers.filter((w) => kept.includes(w.id));
@@ -389,6 +392,7 @@ export function HygieneWizard({ data }: { data: HygieneWizardData }) {
           <AttendanceStep
             date={d.date}
             today={data.today}
+            minDate={data.minDate}
             onDate={(date) => update({ date })}
             reviewer={data.userName}
             workers={workers}
@@ -439,7 +443,7 @@ export function HygieneWizard({ data }: { data: HygieneWizardData }) {
               index={d.cursor}
               total={present.length}
               answer={d.answers[current.id] ?? emptyAnswer()}
-              issues={(data.recentIssues[current.id] ?? []).filter((i) => i.date < d.date)}
+              issues={(data.recentIssues[current.id] ?? []).filter((i) => i.date < d.date && i.date >= addDays(d.date, -REINCIDENCE_DAYS))}
               onAnswer={(k, ok) => setAnswer(current.id, (a) => ({ checks: { ...a.checks, [k]: ok } }))}
               onAllOk={allOk}
               onObservation={(observation) => setAnswer(current.id, () => ({ observation }))}

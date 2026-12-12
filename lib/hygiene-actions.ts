@@ -1,5 +1,6 @@
 "use server";
 
+import type { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { z } from "./zod-es";
 import { failResult, UserError } from "./errors";
@@ -188,12 +189,19 @@ export async function voidHygieneCheck(input: z.input<typeof voidSchema>): Promi
 
 // ───────────────────────── Trabajadores ─────────────────────────
 
-/** ¿Ya hay un trabajador activo con ese nombre (sin importar acentos ni mayúsculas)? */
-async function sameNameActive(name: string, exceptId?: string) {
+/**
+ * ¿Ya hay un trabajador activo con ese nombre (sin importar acentos ni mayúsculas)?
+ * Se llama dentro de la transacción después de `lockWorkerNames`, para que dos personas
+ * que agregan al mismo trabajador a la vez no creen dos registros.
+ */
+async function sameNameActive(tx: Prisma.TransactionClient, name: string, exceptId?: string) {
   const target = normalize(name);
-  const active = await prisma.worker.findMany({ where: { active: true }, select: { id: true, name: true } });
+  const active = await tx.worker.findMany({ where: { active: true }, select: { id: true, name: true } });
   return active.find((w) => w.id !== exceptId && normalize(w.name) === target) ?? null;
 }
+
+/** Serializa altas, cambios de nombre y reactivaciones (la comparación sin acentos no cabe en un índice único). */
+const lockWorkerNames = (tx: Prisma.TransactionClient) => tx.$queryRaw`SELECT 1 AS "ok" FROM pg_advisory_xact_lock(hashtext('worker:names'))`;
 
 export type WorkerData = { id: string; name: string };
 
@@ -206,9 +214,10 @@ export async function addWorker(input: z.input<typeof addSchema>): Promise<Actio
   try {
     const user = await requireUser();
     const mod = await requireFormAccess(user, moduleId);
-    const dup = await sameNameActive(name);
-    if (dup) return { ok: false, error: `Ya está en la lista: ${dup.name}` };
     const worker = await prisma.$transaction(async (tx) => {
+      await lockWorkerNames(tx);
+      const dup = await sameNameActive(tx, name);
+      if (dup) throw new UserError(`Ya está en la lista: ${dup.name}`);
       const w = await tx.worker.create({ data: { name, createdById: user.id }, select: { id: true, name: true } });
       await audit({ userId: user.id, action: "worker.create", entity: "Worker", entityId: w.id, summary: `Agregó al trabajador ${name}`, after: { name } }, tx);
       return w;
@@ -232,11 +241,14 @@ export async function renameWorker(input: z.input<typeof renameSchema>): Promise
     const before = await prisma.worker.findUnique({ where: { id } });
     if (!before) return { ok: false, error: "Trabajador no encontrado" };
     if (before.name === name) return { ok: true };
-    if (before.active) {
-      const dup = await sameNameActive(name, id);
-      if (dup) return { ok: false, error: `Ya está en la lista: ${dup.name}` };
-    }
     await prisma.$transaction(async (tx) => {
+      await lockWorkerNames(tx);
+      // Se relee dentro del candado: pudo reactivarse mientras tanto.
+      const current = await tx.worker.findUniqueOrThrow({ where: { id }, select: { active: true } });
+      if (current.active) {
+        const dup = await sameNameActive(tx, name, id);
+        if (dup) throw new UserError(`Ya está en la lista: ${dup.name}`);
+      }
       await tx.worker.update({ where: { id }, data: { name } });
       await audit(
         {
@@ -271,11 +283,14 @@ export async function setWorkerActive(input: z.input<typeof activeSchema>): Prom
     const before = await prisma.worker.findUnique({ where: { id } });
     if (!before) return { ok: false, error: "Trabajador no encontrado" };
     if (before.active === active) return { ok: true };
-    if (active) {
-      const dup = await sameNameActive(before.name, id);
-      if (dup) return { ok: false, error: `Ya hay un trabajador activo con ese nombre: ${dup.name}` };
-    }
     await prisma.$transaction(async (tx) => {
+      await lockWorkerNames(tx);
+      if (active) {
+        // Nombre releído dentro del candado: pudo cambiar mientras tanto.
+        const current = await tx.worker.findUniqueOrThrow({ where: { id }, select: { name: true } });
+        const dup = await sameNameActive(tx, current.name, id);
+        if (dup) throw new UserError(`Ya hay un trabajador activo con ese nombre: ${dup.name}`);
+      }
       await tx.worker.update({ where: { id }, data: { active } });
       await audit(
         {

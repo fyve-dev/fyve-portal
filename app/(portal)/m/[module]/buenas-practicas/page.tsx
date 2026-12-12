@@ -4,7 +4,7 @@ import type { Prisma } from "@prisma/client";
 import { requireModule } from "@/lib/dal";
 import { dateToISO, isoToDate, todayISO } from "@/lib/entries";
 import { formsForModule } from "@/lib/forms/registry";
-import { CRITERIA_KEYS, HYGIENE_SLUG, parseHygieneFilters, weekDays } from "@/lib/hygiene";
+import { addDays, CRITERIA_KEYS, HYGIENE_SLUG, parseHygieneFilters, weekDays } from "@/lib/hygiene";
 import { prisma } from "@/lib/prisma";
 import { moduleLabel } from "@/lib/modules";
 import { ButtonLink } from "@/components/ui/button";
@@ -37,10 +37,14 @@ export default async function HygieneChecksPage({ params, searchParams }: PagePr
         orderBy: { date: "asc" },
         include: { rows: true, reviewedBy: { select: { name: true } } },
       }),
-      prisma.worker.findMany({ where: { active: true }, select: { id: true, name: true } }),
+      // Solo quienes ya estaban dados de alta esa semana: alguien agregado después no aparece como falta.
+      prisma.worker.findMany({
+        where: { active: true, createdAt: { lt: isoToDate(addDays(days[6], 1)) } },
+        select: { id: true, name: true },
+      }),
     ]);
-    // Como la hoja en papel: todos los trabajadores activos (los que faltaron se ven con «—»),
-    // más los que se revisaron esa semana aunque ya estén dados de baja.
+    // Como la hoja en papel: los trabajadores activos de esa semana (los que faltaron se ven con «—»),
+    // más los que se revisaron aunque ya estén dados de baja.
     const workers = new Map<string, string>(checks.length ? active.map((w) => [w.id, w.name]) : []);
     const cells: WeekGrid["cells"] = {};
     for (const c of checks) {

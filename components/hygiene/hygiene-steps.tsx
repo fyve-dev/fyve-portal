@@ -26,6 +26,7 @@ export type RecentIssue = { date: string; criteria: CriterionKey[] };
 export function AttendanceStep({
   date,
   today,
+  minDate,
   onDate,
   reviewer,
   workers,
@@ -37,6 +38,7 @@ export function AttendanceStep({
 }: {
   date: string;
   today: string;
+  minDate: string;
   onDate: (iso: string) => void;
   reviewer: string;
   workers: WizardWorker[];
@@ -58,7 +60,7 @@ export function AttendanceStep({
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
           <span className={ui.label}>Fecha de la revisión</span>
-          <DatePicker label="Fecha de la revisión" value={date} max={today} today={today} onChange={onDate} bottomInset={88} />
+          <DatePicker label="Fecha de la revisión" value={date} min={minDate} max={today} today={today} onChange={onDate} bottomInset={88} />
         </div>
         <div>
           <span className={ui.label}>Revisa</span>

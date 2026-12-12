@@ -2,13 +2,11 @@ import { forbidden, notFound } from "next/navigation";
 import { requireModule } from "@/lib/dal";
 import { dateToISO, isoToDate, todayISO } from "@/lib/entries";
 import { moduleHasForm } from "@/lib/forms/registry";
-import { CRITERIA_KEYS, HYGIENE_SLUG, REINCIDENCE_DAYS } from "@/lib/hygiene";
+import { addDays, BACKDATE_DAYS, CRITERIA_KEYS, HYGIENE_SLUG, REINCIDENCE_DAYS } from "@/lib/hygiene";
 import { prisma } from "@/lib/prisma";
 import { HygieneWizard, type HygieneWizardData } from "@/components/hygiene/hygiene-wizard";
 
 export const metadata = { title: "Nueva revisión" };
-
-const DAY = 86_400_000;
 
 export default async function NewHygieneCheckPage({ params }: PageProps<"/m/[module]/buenas-practicas/nueva">) {
   const { module: slug } = await params;
@@ -17,7 +15,10 @@ export default async function NewHygieneCheckPage({ params }: PageProps<"/m/[mod
   if (!perms.canSubmitForms) forbidden();
 
   const today = todayISO();
-  const since = new Date(isoToDate(today).getTime() - REINCIDENCE_DAYS * DAY);
+  // Se puede capturar hasta BACKDATE_DAYS atrás; la reincidencia mira los REINCIDENCE_DAYS anteriores
+  // a la fecha elegida, así que se cargan las fallas desde (más antigua permitida − ventana).
+  const minDate = addDays(today, -BACKDATE_DAYS);
+  const issuesSince = isoToDate(addDays(minDate, -REINCIDENCE_DAYS));
   const [workers, last, issues, recent] = await Promise.all([
     prisma.worker.findMany({ where: { active: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
     // Asistencia de la última revisión: se preselecciona (casi siempre vienen los mismos).
@@ -27,7 +28,7 @@ export default async function NewHygieneCheckPage({ params }: PageProps<"/m/[mod
       select: { rows: { select: { workerId: true } } },
     }),
     prisma.hygieneCheckRow.findMany({
-      where: { conforming: false, check: { voidedAt: null, date: { gte: since } } },
+      where: { conforming: false, check: { voidedAt: null, date: { gte: issuesSince } } },
       select: {
         workerId: true,
         check: { select: { date: true } },
@@ -42,7 +43,7 @@ export default async function NewHygieneCheckPage({ params }: PageProps<"/m/[mod
       orderBy: { check: { date: "desc" } },
     }),
     prisma.hygieneCheck.findMany({
-      where: { voidedAt: null, date: { gte: new Date(isoToDate(today).getTime() - 60 * DAY) } },
+      where: { voidedAt: null, date: { gte: isoToDate(minDate) } },
       select: { id: true, date: true },
     }),
   ]);
@@ -58,6 +59,7 @@ export default async function NewHygieneCheckPage({ params }: PageProps<"/m/[mod
     userId: user.id,
     userName: user.name,
     today,
+    minDate,
     workers,
     lastPresentIds: last?.rows.map((r) => r.workerId) ?? [],
     recentIssues,

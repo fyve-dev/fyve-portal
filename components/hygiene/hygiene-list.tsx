@@ -143,7 +143,8 @@ export function HygieneList({
                 <DatePicker
                   compact
                   label="Hasta"
-                  placeholder="Cualquier fecha"
+                  // Como en Entradas: solo «Desde» filtra ese día; el campo lo dice en vez de «Cualquier fecha».
+                  placeholder={f.from ? "Mismo día" : "Cualquier fecha"}
                   value={f.to}
                   min={f.from || undefined}
                   max={today}

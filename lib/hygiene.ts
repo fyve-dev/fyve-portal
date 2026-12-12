@@ -38,8 +38,11 @@ export const CORRECTIVE_ACTIONS = [
   "Se notificó a RH / supervisor",
 ] as const;
 
-/** Reincidencia: se avisa si tuvo una observación en este periodo. */
+/** Reincidencia: se avisa si tuvo una observación en los días anteriores a la fecha de la revisión. */
 export const REINCIDENCE_DAYS = 30;
+
+/** Hasta cuántos días atrás se puede capturar una revisión desde el asistente. */
+export const BACKDATE_DAYS = 60;
 
 /** Folio completo: "FCAL-02 · 000012". */
 export const formatHygieneFolio = (folio: number) => `${HYGIENE_FORMAT} · ${String(folio).padStart(6, "0")}`;
@@ -53,7 +56,7 @@ export function longDate(iso: string, withYear = false) {
 /** Día de la semana (0 = lunes … 6 = domingo) de una fecha ISO. */
 export const weekdayIndex = (iso: string) => (isoToDate(iso).getUTCDay() + 6) % 7;
 
-const addDays = (iso: string, n: number) => new Date(isoToDate(iso).getTime() + n * 86_400_000).toISOString().slice(0, 10);
+export const addDays = (iso: string, n: number) => new Date(isoToDate(iso).getTime() + n * 86_400_000).toISOString().slice(0, 10);
 
 /** Lunes a domingo de la semana de `iso` (ISO). */
 export function weekDays(iso: string) {
