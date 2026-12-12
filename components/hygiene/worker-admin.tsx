@@ -66,6 +66,7 @@ export function WorkerAdmin({ moduleId, rows }: { moduleId: string; rows: Worker
           </Button>
         </div>
         <SegmentedControl
+          className="justify-self-start"
           aria-label="Lista"
           value={tab}
           onChange={setTab}

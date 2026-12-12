@@ -125,6 +125,12 @@ export function HygieneWizard({ data }: { data: HygieneWizardData }) {
     window.scrollTo({ top: 0 });
   }, [position, result]);
 
+  /** Cambios que dependen del estado anterior: dos toques seguidos nunca se pisan. */
+  const change = (fn: (prev: Draft) => Partial<Draft>) => {
+    setTouched(true);
+    setD((prev) => ({ ...prev, ...fn(prev) }));
+  };
+
   const update = (patch: Partial<Draft>) => {
     setTouched(true);
     setD((prev) => ({ ...prev, ...patch }));
@@ -134,8 +140,11 @@ export function HygieneWizard({ data }: { data: HygieneWizardData }) {
     update({ step, cursor });
   };
 
-  const setAnswer = (id: string, patch: Partial<Answer>) =>
-    update({ answers: { ...d.answers, [id]: { ...(d.answers[id] ?? emptyAnswer()), ...patch } } });
+  const setAnswer = (id: string, patch: (prev: Answer) => Partial<Answer>) =>
+    change((prev) => {
+      const a = prev.answers[id] ?? emptyAnswer();
+      return { answers: { ...prev.answers, [id]: { ...a, ...patch(a) } } };
+    });
 
   const takenId = data.takenDates[d.date];
   const firstPending = present.findIndex((w) => answerBlocker(d.answers[w.id]) !== null);
@@ -146,7 +155,7 @@ export function HygieneWizard({ data }: { data: HygieneWizardData }) {
       if (!isRealISO(d.date)) return "Elige una fecha válida";
       if (d.date > data.today) return "La fecha no puede ser futura";
       if (takenId) return "Este día ya tiene revisión";
-      if (present.length === 0) return "Marca quién vino hoy";
+      if (present.length === 0) return d.date === data.today ? "Marca quién vino hoy" : "Marca quién vino ese día";
       return null;
     }
     if (step === 1) return current ? answerBlocker(d.answers[current.id]) : null;
@@ -185,7 +194,7 @@ export function HygieneWizard({ data }: { data: HygieneWizardData }) {
   };
 
   const toggle = (id: string) =>
-    update({ present: presentSet.has(id) ? d.present.filter((p) => p !== id) : [...d.present, id] });
+    change((prev) => ({ present: prev.present.includes(id) ? prev.present.filter((p) => p !== id) : [...prev.present, id] }));
 
   const submit = async () => {
     for (const s of [0, 1]) {
@@ -281,12 +290,12 @@ export function HygieneWizard({ data }: { data: HygieneWizardData }) {
 
   return (
     <div className="mx-auto w-full max-w-5xl pb-[calc(3rem+env(safe-area-inset-bottom))]">
-      <header className="mb-4">
+      <header className="mb-3">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <BackLink href={listHref} className="mb-0">
             Buenas prácticas
           </BackLink>
-          <div className="min-w-0 flex-1 border-l border-line pl-3">
+          <div className="min-w-0 flex-1 max-sm:basis-full sm:border-l sm:border-line sm:pl-3">
             <div className="text-[13px] font-medium text-ink-3">{HYGIENE_FORMAT} · Chequeo preoperativo</div>
             <h1 className="truncate text-[1.5rem] leading-tight">{d.step === 0 ? "Nueva revisión" : STEPS[d.step]}</h1>
           </div>
@@ -319,7 +328,7 @@ export function HygieneWizard({ data }: { data: HygieneWizardData }) {
       {offerDraft && stored && (
         <div className="mb-5 flex flex-wrap items-center gap-3 rounded-2xl bg-amber-50 p-4 ring-1 ring-amber-200 sm:p-5">
           <History className="size-6 shrink-0 text-amber-700" />
-          <p className="min-w-0 flex-1 text-amber-900">
+          <p className="min-w-[min(100%,14rem)] flex-1 text-amber-900">
             Tienes una revisión sin terminar ({formatISODate(stored.date)}, {Object.keys(stored.answers ?? {}).length} revisados).
           </p>
           <Button
@@ -342,13 +351,17 @@ export function HygieneWizard({ data }: { data: HygieneWizardData }) {
               const ids = new Set(workers.map((w) => w.id));
               const kept = (stored.present ?? []).filter((id) => ids.has(id));
               const date = isRealISO(stored.date) && stored.date <= data.today ? stored.date : data.today;
+              const answers = Object.fromEntries(Object.entries(stored.answers ?? {}).filter(([id]) => ids.has(id)));
+              // Retoma en el primer trabajador pendiente (en el orden de revisión).
+              const order = workers.filter((w) => kept.includes(w.id));
+              const pending = order.findIndex((w) => answerBlocker(answers[w.id]) !== null);
               setTouched(true);
               setD({
                 step: kept.length && date === stored.date ? Math.min(Math.max(stored.step, 0), 2) : 0,
                 date,
                 present: kept,
-                cursor: 0,
-                answers: Object.fromEntries(Object.entries(stored.answers ?? {}).filter(([id]) => ids.has(id))),
+                cursor: Math.max(pending, 0),
+                answers,
               });
               if (kept.length < (stored.present ?? []).length) toast.info("Algunos trabajadores del borrador ya fueron dados de baja.");
             }}
@@ -361,7 +374,7 @@ export function HygieneWizard({ data }: { data: HygieneWizardData }) {
       {d.step === 0 && takenId && (
         <div className="mb-5 flex flex-wrap items-center gap-3 rounded-2xl bg-sky-50 p-4 text-sky-900 ring-1 ring-sky-200 sm:p-5">
           <Info className="size-6 shrink-0" />
-          <p className="min-w-0 flex-1">
+          <p className="min-w-[min(100%,14rem)] flex-1">
             El {longDate(d.date).toLowerCase()} ya tiene su revisión. Solo hay una por día.
           </p>
           <ButtonLink href={`${listHref}/${takenId}`} variant="secondary">
@@ -392,41 +405,45 @@ export function HygieneWizard({ data }: { data: HygieneWizardData }) {
 
         {d.step === 1 && current && (
           <div className="grid gap-3">
-            {/* Todos los presentes: verde = cumple, rojo = con observación, gris = pendiente. Toca para ir. */}
-            <ul className="flex gap-2 overflow-x-auto p-1" aria-label="Trabajadores">
-              {present.map((w, i) => {
-                const a = d.answers[w.id];
-                const done = answerBlocker(a) === null;
-                const bad = CRITERIA_KEYS.some((k) => a?.checks[k] === false);
-                return (
-                  <li key={w.id} className="shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => go(1, i)}
-                      aria-current={i === d.cursor ? "true" : undefined}
-                      className={cn(
-                        "pressable flex h-11 max-w-48 items-center gap-1.5 rounded-full px-3.5 text-[15px] font-medium",
-                        i === d.cursor && "ring-2 ring-ink ring-offset-2 ring-offset-canvas",
-                        bad ? "bg-red-600 text-white" : done ? "bg-brand-500 text-white" : "bg-ink/[0.07] text-ink-2",
-                      )}
-                    >
-                      <span className="truncate">{w.name.split(" ")[0]}</span>
-                      {bad ? <TriangleAlert className="size-4 shrink-0" /> : done ? <CircleCheckBig className="size-4 shrink-0" /> : null}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
             <ReviewStep
+              strip={
+                <>
+                {/* Todos los presentes: verde = cumple, rojo = con observación, gris = pendiente. Toca para ir. */}
+                <ul className="flex gap-2 overflow-x-auto p-1 [scrollbar-width:none] lg:flex-wrap lg:overflow-visible" aria-label="Trabajadores">
+                  {present.map((w, i) => {
+                    const a = d.answers[w.id];
+                    const done = answerBlocker(a) === null;
+                    const bad = CRITERIA_KEYS.some((k) => a?.checks[k] === false);
+                    return (
+                      <li key={w.id} className="shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => go(1, i)}
+                          aria-current={i === d.cursor ? "true" : undefined}
+                          className={cn(
+                            "pressable flex h-11 max-w-48 items-center gap-1.5 rounded-full px-3.5 text-[15px] font-medium",
+                            i === d.cursor && "ring-2 ring-ink ring-offset-2 ring-offset-canvas",
+                            bad ? "bg-red-600 text-white" : done ? "bg-brand-500 text-white" : "bg-ink/[0.07] text-ink-2",
+                          )}
+                        >
+                          <span className="truncate">{shortName(w.name)}</span>
+                          {bad ? <TriangleAlert className="size-4 shrink-0" /> : done ? <CircleCheckBig className="size-4 shrink-0" /> : null}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+                </>
+              }
               worker={current}
               index={d.cursor}
               total={present.length}
               answer={d.answers[current.id] ?? emptyAnswer()}
-              issues={data.recentIssues[current.id] ?? []}
-              onAnswer={(k, ok) => setAnswer(current.id, { checks: { ...(d.answers[current.id]?.checks ?? EMPTY_CHECKS), [k]: ok } })}
+              issues={(data.recentIssues[current.id] ?? []).filter((i) => i.date < d.date)}
+              onAnswer={(k, ok) => setAnswer(current.id, (a) => ({ checks: { ...a.checks, [k]: ok } }))}
               onAllOk={allOk}
-              onObservation={(observation) => setAnswer(current.id, { observation })}
-              onAction={(correctiveAction) => setAnswer(current.id, { correctiveAction })}
+              onObservation={(observation) => setAnswer(current.id, () => ({ observation }))}
+              onAction={(correctiveAction) => setAnswer(current.id, () => ({ correctiveAction }))}
             />
           </div>
         )}
@@ -484,7 +501,7 @@ export function HygieneWizard({ data }: { data: HygieneWizardData }) {
         onSaved={(w: WorkerData) => {
           setAdding(false);
           setAdded((prev) => [...prev, w]);
-          update({ present: [...d.present, w.id] });
+          change((prev) => ({ present: prev.present.includes(w.id) ? prev.present : [...prev.present, w.id] }));
           toast.success(`${w.name} agregado`);
           router.refresh();
         }}
@@ -493,19 +510,19 @@ export function HygieneWizard({ data }: { data: HygieneWizardData }) {
       {/* Barra fija de lado a lado (como en iPadOS): Anterior · estado · Siguiente / Guardar */}
       <div className="material chrome fixed inset-x-0 bottom-0 z-30 shadow-[0_-1px_0_rgb(0_0_0/0.07),inset_0_1px_0_rgb(255_255_255/0.7)] motion-reduce:transition-none pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] lg:left-[17rem] lg:transition-[left] lg:duration-200 lg:group-data-[collapsed]/shell:left-[4.75rem]">
         <div className="px-5 py-3 sm:px-8 lg:px-10 xl:px-14">
-          <div className="mx-auto flex w-full max-w-5xl items-center gap-3">
+          <div className="mx-auto flex w-full max-w-5xl items-center gap-2 sm:gap-3">
             <Button size="lg" variant="secondary" onClick={back} disabled={d.step === 0 || saving} className="min-w-14 sm:min-w-36">
               <ChevronLeft /> <span className="hidden sm:inline">Anterior</span>
             </Button>
-            <p className="min-w-0 flex-1 text-center text-[15px] leading-tight" aria-live="polite">
+            <p className="line-clamp-3 min-w-0 flex-1 text-center text-[13px] leading-tight sm:text-[15px]" aria-live="polite">
               <span className={cn("font-medium tabular-nums", why ? "text-ink" : "text-ink-2")}>{status}</span>
             </p>
             {isLast ? (
-              <Button size="lg" variant="brand" onClick={submit} loading={saving} className="min-w-44">
-                <CircleCheckBig /> Guardar revisión
+              <Button size="lg" variant="brand" onClick={submit} loading={saving} className="max-sm:px-4 sm:min-w-44">
+                <CircleCheckBig /> Guardar<span className="max-sm:hidden"> revisión</span>
               </Button>
             ) : (
-              <Button size="lg" variant="brand" onClick={next} disabled={!!why} className="min-w-36">
+              <Button size="lg" variant="brand" onClick={next} disabled={!!why} className="max-sm:px-4 sm:min-w-36">
                 Siguiente <ChevronRight />
               </Button>
             )}
@@ -514,4 +531,10 @@ export function HygieneWizard({ data }: { data: HygieneWizardData }) {
       </div>
     </div>
   );
+}
+
+/** "Ana Martínez Ruiz" → "Ana M." (distingue a dos Anas sin ocupar mucho). */
+function shortName(name: string) {
+  const [first, second] = name.trim().split(/\s+/);
+  return second ? `${first} ${second[0]}.` : first;
 }

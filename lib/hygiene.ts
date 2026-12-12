@@ -123,7 +123,7 @@ export type HygieneInput = z.input<typeof hygieneSchema>;
 
 export const HYGIENE_STATUS = {
   all: "Todas",
-  obs: "Con observaciones",
+  obs: "Observaciones",
   void: "Anuladas",
 } as const;
 export type HygieneStatusKey = keyof typeof HYGIENE_STATUS;

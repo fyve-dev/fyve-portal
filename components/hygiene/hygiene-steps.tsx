@@ -1,7 +1,7 @@
 "use client";
 
 import { Check, CircleCheckBig, History, Info, TriangleAlert, UserPlus, Users, UserX } from "lucide-react";
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { formatISODate } from "@/lib/entries";
 import { CORRECTIVE_ACTIONS, CRITERIA, CRITERIA_KEYS, initials, UNIFORM_NOTE, type CriterionKey } from "@/lib/hygiene";
 import { cn, normalize } from "@/lib/utils";
@@ -72,7 +72,7 @@ export function AttendanceStep({
       <section>
         <div className="mb-2 flex flex-wrap items-center gap-2 px-1">
           <h2 className="flex-1 text-[15px] font-semibold text-ink-2">
-            ¿Quiénes vinieron hoy?{" "}
+            ¿Quiénes vinieron {date === today ? "hoy" : "ese día"}?{" "}
             <span className="font-normal text-ink-3 tabular-nums">
               {present.size} de {workers.length} presentes
             </span>
@@ -91,7 +91,7 @@ export function AttendanceStep({
         {workers.length > 12 && (
           <SearchBar value={query} onChange={setQuery} placeholder="Buscar trabajador" aria-label="Buscar trabajador" className="mb-3" autoCapitalize="words" />
         )}
-        <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
+        <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,13rem),1fr))] gap-2.5">
           {shown.map((w) => {
             const on = present.has(w.id);
             return (
@@ -102,7 +102,7 @@ export function AttendanceStep({
                   aria-checked={on}
                   onClick={() => onToggle(w.id)}
                   className={cn(
-                    "pressable flex h-16 w-full items-center gap-3 rounded-2xl px-3 text-left transition-[background-color,box-shadow]",
+                    "pressable flex min-h-16 w-full items-center gap-3 rounded-2xl px-3 py-2 text-left transition-[background-color,box-shadow]",
                     on ? ui.selected : cn(ui.raised, "text-ink-3"),
                   )}
                 >
@@ -115,7 +115,7 @@ export function AttendanceStep({
                     {on ? <Check className="size-5" strokeWidth={3} /> : initials(w.name)}
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className={cn("block truncate text-[16px] leading-tight font-semibold", on ? "text-ink" : "text-ink-2")}>{w.name}</span>
+                    <span className={cn("line-clamp-2 block text-[16px] leading-tight font-semibold", on ? "text-ink" : "text-ink-2")}>{w.name}</span>
                     <span className="block text-[13px] text-ink-3">{on ? "Presente" : "No vino"}</span>
                   </span>
                 </button>
@@ -126,7 +126,7 @@ export function AttendanceStep({
             <button
               type="button"
               onClick={onAdd}
-              className="pressable flex h-16 w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-brand-200 px-3 font-semibold text-brand-700 hover:bg-brand-50 active:bg-brand-100"
+              className="pressable flex h-full min-h-16 w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-brand-200 px-3 font-semibold text-brand-700 hover:bg-brand-50 active:bg-brand-100"
             >
               <UserPlus className="size-5" /> Agregar trabajador
             </button>
@@ -140,6 +140,7 @@ export function AttendanceStep({
 // ───────────────────────── Paso 2: revisión de un trabajador ─────────────────────────
 
 export function ReviewStep({
+  strip,
   worker,
   index,
   total,
@@ -150,6 +151,8 @@ export function ReviewStep({
   onObservation,
   onAction,
 }: {
+  /** Fichas de todos los presentes: arriba en vertical, a la izquierda en horizontal. */
+  strip: ReactNode;
   worker: WizardWorker;
   index: number;
   total: number;
@@ -170,13 +173,17 @@ export function ReviewStep({
   const hasFailed = failed.length > 0;
   const wasFailed = useRef(hasFailed);
   useEffect(() => {
-    if (hasFailed && !wasFailed.current) panelRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    if (hasFailed && !wasFailed.current) {
+      const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      panelRef.current?.scrollIntoView({ block: "nearest", behavior: reduce ? "auto" : "smooth" });
+    }
     wasFailed.current = hasFailed;
   }, [hasFailed]);
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:items-start">
-      <div className="grid gap-4">
+    <div className="grid gap-3 lg:grid-cols-[minmax(0,17rem)_minmax(0,1fr)] lg:items-start lg:gap-4">
+      <div className="grid gap-3 lg:gap-4">
+        <div className="min-w-0 lg:order-last">{strip}</div>
         {/* Nombre y "Cumple todo" en una fila cuando cabe: deja la lista de rubros a la vista sin desplazar. */}
         <div className="flex flex-wrap items-center gap-3">
           <span className="grid size-14 shrink-0 place-items-center rounded-full bg-brand-50 text-lg font-bold text-brand-700 ring-1 ring-brand-200">
@@ -218,7 +225,8 @@ export function ReviewStep({
       </div>
 
       <div className="grid gap-4">
-        <div className={cn(ui.group, "divide-y divide-line")}>
+        {/* En horizontal las filas bajan a 52 px (los botones Sí/No siguen en 44) para que los 7 rubros quepan sin desplazar. */}
+        <div className={cn(ui.group, "divide-y divide-line lg:[&>div]:min-h-13")}>
           {CRITERIA_KEYS.map((k) => (
             <CheckRow key={k} label={CRITERIA[k].label} value={answer.checks[k]} onAnswer={(ok) => onAnswer(k, ok)} />
           ))}

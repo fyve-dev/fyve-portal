@@ -31,12 +31,17 @@ export default async function HygieneChecksPage({ params, searchParams }: PagePr
 
   if (f.view === "week") {
     const days = weekDays(f.week || today);
-    const checks = await prisma.hygieneCheck.findMany({
-      where: { voidedAt: null, date: { gte: isoToDate(days[0]), lte: isoToDate(days[6]) } },
-      orderBy: { date: "asc" },
-      include: { rows: true, reviewedBy: { select: { name: true } } },
-    });
-    const workers = new Map<string, string>();
+    const [checks, active] = await Promise.all([
+      prisma.hygieneCheck.findMany({
+        where: { voidedAt: null, date: { gte: isoToDate(days[0]), lte: isoToDate(days[6]) } },
+        orderBy: { date: "asc" },
+        include: { rows: true, reviewedBy: { select: { name: true } } },
+      }),
+      prisma.worker.findMany({ where: { active: true }, select: { id: true, name: true } }),
+    ]);
+    // Como la hoja en papel: todos los trabajadores activos (los que faltaron se ven con «—»),
+    // más los que se revisaron esa semana aunque ya estén dados de baja.
+    const workers = new Map<string, string>(checks.length ? active.map((w) => [w.id, w.name]) : []);
     const cells: WeekGrid["cells"] = {};
     for (const c of checks) {
       const iso = dateToISO(c.date);

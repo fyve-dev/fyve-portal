@@ -151,8 +151,9 @@ export function HygieneList({
                   onClear={() => apply({ to: "" })}
                 />
               </FilterField>
-              <FilterField label="Estado">
+              <FilterField label="Estado" className="w-full sm:w-auto">
                 <SegmentedControl
+                  fullWidth
                   aria-label="Estado"
                   value={f.status}
                   onChange={(status) => apply({ status })}
