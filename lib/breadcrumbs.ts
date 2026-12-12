@@ -34,8 +34,9 @@ export function buildBreadcrumbs(pathname: string, modules: BreadcrumbModule[]):
       crumbs.push({ label: "Documento" });
     } else if (child) {
       const form = formsForModule(mod.number).find((f) => f.slug === child);
-      crumbs.push({ label: child === "entradas" ? "Entradas" : form?.title ?? "Formulario", href: detail ? `/m/${slug}/${child}` : undefined });
-      if (detail) crumbs.push({ label: detail === "nueva" ? "Nueva entrada" : "Detalle del registro" });
+      crumbs.push({ label: form?.shortTitle ?? "Formulario", href: detail ? `/m/${slug}/${child}` : undefined });
+      if (detail)
+        crumbs.push({ label: detail === "nueva" ? (form?.newLabel ?? "Nuevo registro") : detail === "trabajadores" ? "Trabajadores" : "Detalle del registro" });
     }
     return crumbs;
   }

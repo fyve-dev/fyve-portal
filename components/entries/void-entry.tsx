@@ -59,7 +59,7 @@ export function VoidEntryButton({ entryId, label }: { entryId: string; label: st
               onChange={(e) => setReason(e.target.value)}
               maxLength={300}
               required
-              autoFocus
+              data-autofocus
               placeholder="Ej. capturada dos veces, cantidad equivocada…"
             />
           </Field>

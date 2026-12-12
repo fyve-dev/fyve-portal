@@ -1,4 +1,4 @@
-import { ClipboardList, PackagePlus } from "lucide-react";
+import { ClipboardList } from "lucide-react";
 import Link from "next/link";
 import { requireModule } from "@/lib/dal";
 import { ModuleIcon } from "@/lib/module-icons";
@@ -68,7 +68,7 @@ export default async function ModulePage({ params }: PageProps<"/m/[module]">) {
               <Card className="flex h-full flex-col gap-4 p-4 sm:p-5">
                 <Link href={`/m/${mod.slug}/${f.slug}`} className="pressable flex items-start gap-4 rounded-xl">
                   <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-brand-50 text-brand-600">
-                    <PackagePlus className="size-7" />
+                    <f.icon className="size-7" />
                   </span>
                   <span className="min-w-0">
                     <span className="block text-[13px] font-medium text-ink-3">{f.codes.join(" · ")}</span>
@@ -79,7 +79,7 @@ export default async function ModulePage({ params }: PageProps<"/m/[module]">) {
                 <div className="mt-auto flex flex-wrap gap-2">
                   {perms.canSubmitForms && (
                     <ButtonLink href={`/m/${mod.slug}/${f.slug}/nueva`} variant="brand" size="lg" className="flex-1">
-                      <PackagePlus /> {f.newLabel}
+                      <f.icon /> {f.newLabel}
                     </ButtonLink>
                   )}
                   <ButtonLink href={`/m/${mod.slug}/${f.slug}`} variant="secondary" size="lg" className="flex-1">

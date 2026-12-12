@@ -11,7 +11,6 @@ import {
   Truck,
   TriangleAlert,
   UtensilsCrossed,
-  X,
 } from "lucide-react";
 import { useDeferredValue, useMemo, useRef, useState, type ReactNode } from "react";
 import {
@@ -32,6 +31,7 @@ import {
 } from "@/lib/entries";
 import { cn, normalize } from "@/lib/utils";
 import { ProductThumb } from "@/components/catalog/product-thumb";
+import { CheckRow } from "@/components/ui/check-row";
 import { Textarea } from "@/components/ui/field";
 import { DatePicker } from "@/components/ui/date-picker";
 import { applyKey, NumericKeypad } from "@/components/ui/numeric-keypad";
@@ -624,36 +624,6 @@ export function QuantityStep({
 // ───────────────────────── Paso 5: calidad ─────────────────────────
 
 /** Un punto de revisión: Sí / No grandes (no una casilla: así "sin responder" ≠ "no cumple"). */
-function CheckRow({ label, value, onAnswer }: { label: string; value: boolean | null; onAnswer: (ok: boolean) => void }) {
-  const choice = (ok: boolean) => {
-    const on = value === ok;
-    return (
-      <button
-        type="button"
-        role="radio"
-        aria-checked={on}
-        onClick={() => onAnswer(ok)}
-        className={cn(
-          "pressable inline-flex h-11 w-[4.5rem] items-center justify-center gap-1.5 rounded-[10px] text-[15px] font-semibold transition-colors [&_svg]:size-[18px]",
-          on ? (ok ? "bg-brand-500 text-white shadow-sm" : "bg-red-600 text-white shadow-sm") : "text-ink-2 hover:bg-surface/70",
-        )}
-      >
-        {ok ? <Check strokeWidth={3} /> : <X strokeWidth={3} />}
-        {ok ? "Sí" : "No"}
-      </button>
-    );
-  };
-  return (
-    <div className={cn("flex min-h-14 items-center gap-3 px-4 py-1.5", value === false && "bg-red-50/70")}>
-      <span className="min-w-0 flex-1 text-[17px]">{label}</span>
-      <div role="radiogroup" aria-label={label} className="flex shrink-0 gap-1 rounded-xl bg-ink/[0.06] p-1">
-        {choice(true)}
-        {choice(false)}
-      </div>
-    </div>
-  );
-}
-
 export function QualityStep({
   product,
   checks,
