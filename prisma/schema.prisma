@@ -299,7 +299,7 @@ model StockEntry {
   unit         Unit
   unitPrice    Decimal      @db.Decimal(12, 2)
   total        Decimal      @db.Decimal(14, 2)
-  lot          String // día juliano + código de producto: "342-276"
+  lot          String // código de producto + día juliano: "276-342"
 
   transportNoPests   Boolean
   transportClean     Boolean

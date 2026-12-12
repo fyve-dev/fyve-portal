@@ -387,7 +387,7 @@ test("catalog import CLI can load the shared server audit helper without connect
 test("conformes and no conformes draw folios from separate counters", async () => {
   const ok = await api.createEntry(validEntry());
   assert.equal(ok.ok, true);
-  assert.deepEqual(ok.data, { id: ok.data.id, folio: 1, formatCode: "FCAL-04", lot: ok.data.lot, conforming: true });
+  assert.deepEqual(ok.data, { id: ok.data.id, folio: 1, formatCode: "FCAL-04", lot: "276-060", conforming: true });
 
   const nc = await api.createEntry(validEntry({ productClean: false, observations: "Producto sucio" }));
   assert.equal(nc.ok, true);

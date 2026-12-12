@@ -63,9 +63,16 @@ export function julianDay(iso: string) {
   return Math.floor((d.getTime() - start) / 86_400_000) + 1;
 }
 
-/** Lote interno: día juliano (3 dígitos) + código de producto. 8 dic 2026 + 276 → "342-276". */
+/** Lote interno: código de producto + día juliano (3 dígitos). Producto 276 el 8 dic 2026 → "276-342". */
 export function buildLot(iso: string, productCode: string) {
-  return `${String(julianDay(iso)).padStart(3, "0")}-${productCode}`;
+  return `${productCode}-${String(julianDay(iso)).padStart(3, "0")}`;
+}
+
+/** Explica el lote en palabras: "276-342" → "Producto 276 · día 342". Null si no tiene ese formato. */
+export function describeLot(lot: string) {
+  const cut = lot.lastIndexOf("-");
+  if (cut <= 0 || !/^\d{3}$/.test(lot.slice(cut + 1))) return null;
+  return `Producto ${lot.slice(0, cut)} · día ${lot.slice(cut + 1)}`;
 }
 
 /** Fecha "YYYY-MM-DD" legible: "8 dic 2026". */
