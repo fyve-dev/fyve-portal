@@ -14,7 +14,8 @@
     "db:migrate": "prisma migrate dev",
     "db:seed": "prisma db seed",
     "db:studio": "prisma studio",
-    "db:import": "node --conditions=react-server --import tsx --env-file=.env scripts/import-catalogs.ts"
+    "db:import": "node --conditions=react-server --import tsx --env-file=.env scripts/import-catalogs.ts",
+    "test:errors": "node --test tests/errors.test.mjs"
   },
   "dependencies": {
     "@prisma/client": "^6.19.3",

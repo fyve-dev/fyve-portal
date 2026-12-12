@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "./zod-es";
 
 export type ModulePermissions = { canView: boolean; canUploadDocs: boolean; canSubmitForms: boolean };
 export type ModulePermission = keyof ModulePermissions;

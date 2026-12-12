@@ -1,7 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { z } from "zod";
+import { z } from "./zod-es";
+import { failResult, UserError } from "./errors";
 import { audit } from "./audit";
 import { getModulePerms, requireUser } from "./dal";
 import type { ActionResult } from "./documents-actions";
@@ -10,12 +11,12 @@ import { moduleHasForm } from "./forms/registry";
 import { prisma } from "./prisma";
 
 function fail(e: unknown): { ok: false; error: string } {
-  return { ok: false, error: e instanceof Error ? e.message : "Error inesperado" };
+  return failResult(e, "entries");
 }
 
 async function loadModule(moduleId: string) {
   const mod = await prisma.module.findUnique({ where: { id: moduleId }, select: { id: true, number: true, slug: true } });
-  if (!mod || !moduleHasForm(mod.number, "entradas")) throw new Error("Módulo inválido");
+  if (!mod || !moduleHasForm(mod.number, "entradas")) throw new UserError("Módulo inválido");
   return mod;
 }
 
@@ -141,7 +142,7 @@ export async function voidEntry(input: z.input<typeof voidSchema>): Promise<Acti
         where: { id: entry.id, voidedAt: null },
         data: { voidedAt: new Date(), voidedById: user.id, voidReason: parsed.data.reason },
       });
-      if (count === 0) throw new Error("Este registro ya está anulado.");
+      if (count === 0) throw new UserError("Este registro ya está anulado.");
       await audit(
         {
           userId: user.id,

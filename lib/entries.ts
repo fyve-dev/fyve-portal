@@ -2,7 +2,7 @@
  * Entradas de materia prima (FCAL-04 / FCAL-03): constantes y reglas compartidas
  * entre el asistente (cliente) y la acción del servidor. Sin dependencias de servidor.
  */
-import { z } from "zod";
+import { z } from "./zod-es";
 
 export const TIME_ZONE = "America/Monterrey";
 

@@ -2,6 +2,7 @@
 
 import { upload } from "@vercel/blob/client";
 import { BLOB_ACCESS } from "@/lib/blob";
+import { toShownError } from "@/lib/client-errors";
 
 /** Lo único que el servidor acepta del cliente; el resto lo verifica en Blob. */
 export type UploadedFile = { url: string; fileName: string };
@@ -26,6 +27,8 @@ export async function uploadDocumentFile(
     clientPayload: JSON.stringify({ moduleId: opts.moduleId }),
     multipart: file.size > 8 * 1024 * 1024,
     onUploadProgress: (p) => opts.onProgress?.(p.percentage),
+  }).catch((e) => {
+    throw toShownError(e, "No se pudo subir el archivo. Intenta de nuevo.");
   });
   return { url: blob.url, fileName: file.name };
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { clientErrorMessage, ShownError } from "@/lib/client-errors";
 import type { DocumentType } from "@prisma/client";
 import { Check, Plus, X } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -72,11 +73,11 @@ export function NewDocumentsButton({ moduleId, moduleNumber }: { moduleId: strin
           onProgress: (progress) => patch(r.key, { progress }),
         });
         const res = await createDocument({ moduleId, code: r.code, title: r.title, type: r.type, file });
-        if (!res.ok) throw new Error(res.error);
+        if (!res.ok) throw new ShownError(res.error);
         patch(r.key, { state: "done", progress: 100 });
         ok++;
       } catch (e) {
-        patch(r.key, { state: "error", error: (e as Error).message });
+        patch(r.key, { state: "error", error: clientErrorMessage(e, "No se pudo subir este documento. Intenta de nuevo.") });
         failed++;
       }
     }

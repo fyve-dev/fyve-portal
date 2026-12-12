@@ -1,6 +1,7 @@
 import { handleUpload, type HandleUploadBody } from "@vercel/blob/client";
 import { NextResponse } from "next/server";
-import { z } from "zod";
+import { z } from "@/lib/zod-es";
+import { UserError, userMessage } from "@/lib/errors";
 import { ALLOWED_CONTENT_TYPES, MAX_UPLOAD_BYTES, PRODUCT_PHOTO_PREFIX, PRODUCT_PHOTO_TYPES, MAX_PHOTO_BYTES } from "@/lib/blob";
 import { getModulePerms, getSessionUser } from "@/lib/dal";
 import { prisma } from "@/lib/prisma";
@@ -12,7 +13,18 @@ const payloadSchema = z.union([
 
 /** Emite tokens de subida directa (navegador → Blob) solo a usuarios con permiso. */
 export async function POST(request: Request) {
-  const body = (await request.json()) as HandleUploadBody;
+  // Sin token el SDK falla con un error genérico en el navegador; dejarlo claro en los logs.
+  if (!process.env.BLOB_READ_WRITE_TOKEN) {
+    console.error("[blob/upload] Falta BLOB_READ_WRITE_TOKEN en este entorno");
+    return NextResponse.json({ error: "El almacenamiento de archivos no está configurado" }, { status: 500 });
+  }
+
+  let body: HandleUploadBody;
+  try {
+    body = (await request.json()) as HandleUploadBody;
+  } catch {
+    return NextResponse.json({ error: "Solicitud inválida" }, { status: 400 });
+  }
 
   try {
     const result = await handleUpload({
@@ -20,14 +32,14 @@ export async function POST(request: Request) {
       request,
       onBeforeGenerateToken: async (pathname, clientPayload) => {
         const user = await getSessionUser();
-        if (!user) throw new Error("No autenticado");
+        if (!user) throw new UserError("No autenticado");
 
         const payload = payloadSchema.parse(JSON.parse(clientPayload ?? "{}"));
 
         // Fotos de productos del catálogo: solo administradores, solo imágenes.
         if (payload.kind === "product-photo") {
-          if (!user.isAdmin) throw new Error("Solo un administrador puede cambiar fotos de productos");
-          if (!pathname.startsWith(PRODUCT_PHOTO_PREFIX)) throw new Error("Ruta inválida");
+          if (!user.isAdmin) throw new UserError("Solo un administrador puede cambiar fotos de productos");
+          if (!pathname.startsWith(PRODUCT_PHOTO_PREFIX)) throw new UserError("Ruta inválida");
           return {
             allowedContentTypes: PRODUCT_PHOTO_TYPES,
             maximumSizeInBytes: MAX_PHOTO_BYTES,
@@ -38,10 +50,10 @@ export async function POST(request: Request) {
 
         const { moduleId } = payload;
         const mod = await prisma.module.findUnique({ where: { id: moduleId }, select: { number: true } });
-        if (!mod) throw new Error("Módulo no encontrado");
+        if (!mod) throw new UserError("Módulo no encontrado");
         const perms = await getModulePerms(user, moduleId);
-        if (!perms?.canUploadDocs) throw new Error("Sin permiso para subir documentos");
-        if (!pathname.startsWith(`docs/${mod.number}/`)) throw new Error("Ruta inválida");
+        if (!perms?.canUploadDocs) throw new UserError("Sin permiso para subir documentos");
+        if (!pathname.startsWith(`docs/${mod.number}/`)) throw new UserError("Ruta inválida");
 
         return {
           allowedContentTypes: ALLOWED_CONTENT_TYPES,
@@ -53,6 +65,7 @@ export async function POST(request: Request) {
     });
     return NextResponse.json(result);
   } catch (error) {
-    return NextResponse.json({ error: (error as Error).message }, { status: 400 });
+    if (error instanceof UserError) console.warn("[blob/upload] Subida rechazada:", error.message);
+    return NextResponse.json({ error: userMessage(error, "blob/upload") }, { status: 400 });
   }
 }

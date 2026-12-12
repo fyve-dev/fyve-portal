@@ -17,16 +17,24 @@ export function LoginForm() {
     const form = new FormData(e.currentTarget);
     setPending(true);
     setError(null);
-    const { error } = await authClient.signIn.username({
-      username: String(form.get("username")).trim().toLowerCase(),
-      password: String(form.get("password")),
-    });
+    const { error } = await authClient.signIn
+      .username({
+        username: String(form.get("username")).trim().toLowerCase(),
+        password: String(form.get("password")),
+      })
+      .catch(() => ({ error: { code: "NETWORK", status: 0 } }));
     if (error) {
       setPending(false);
       setError(
         error.code === "BANNED_USER"
-          ? "Esta cuenta está desactivada."
-          : "Usuario o contraseña incorrectos.",
+          ? "Esta cuenta está desactivada. Pide ayuda al administrador."
+          : error.status === 429
+            ? "Demasiados intentos. Espera un minuto e intenta de nuevo."
+            : error.status === 401 || error.status === 400 || error.status === 403
+              ? "Usuario o contraseña incorrectos."
+              : !navigator.onLine || !error.status
+                ? "No hay conexión a internet. Revisa la señal e intenta de nuevo."
+                : "No se pudo iniciar sesión. Intenta de nuevo en un momento.",
       );
       return;
     }

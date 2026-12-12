@@ -2,6 +2,7 @@
 
 import { upload } from "@vercel/blob/client";
 import { BLOB_ACCESS, PRODUCT_PHOTO_PREFIX } from "@/lib/blob";
+import { ShownError, toShownError } from "@/lib/client-errors";
 
 const MAX_SIDE = 800;
 
@@ -11,7 +12,7 @@ const MAX_SIDE = 800;
  */
 async function shrink(file: File): Promise<Blob> {
   const bitmap = await createImageBitmap(file).catch(() => null);
-  if (!bitmap) throw new Error("No se pudo leer la imagen. Usa una foto JPG o PNG.");
+  if (!bitmap) throw new ShownError("No se pudo leer la imagen. Usa una foto JPG o PNG.");
   const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
   const w = Math.round(bitmap.width * scale);
   const h = Math.round(bitmap.height * scale);
@@ -19,7 +20,7 @@ async function shrink(file: File): Promise<Blob> {
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("No se pudo procesar la imagen.");
+  if (!ctx) throw new ShownError("No se pudo procesar la imagen.");
   ctx.drawImage(bitmap, 0, 0, w, h);
   bitmap.close();
 
@@ -27,7 +28,7 @@ async function shrink(file: File): Promise<Blob> {
   const webp = await toBlob("image/webp");
   if (webp && webp.type === "image/webp") return webp;
   const jpeg = await toBlob("image/jpeg");
-  if (!jpeg) throw new Error("No se pudo procesar la imagen.");
+  if (!jpeg) throw new ShownError("No se pudo procesar la imagen.");
   return jpeg;
 }
 
@@ -41,6 +42,8 @@ export async function uploadProductPhoto(file: File, productCode: string): Promi
     handleUploadUrl: "/api/blob/upload",
     clientPayload: JSON.stringify({ kind: "product-photo" }),
     contentType: img.type,
+  }).catch((e) => {
+    throw toShownError(e, "No se pudo subir la foto. Intenta de nuevo.");
   });
   return blob.url;
 }

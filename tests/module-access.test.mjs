@@ -246,6 +246,7 @@ test("only document permissions allow document edits, even when forms are enable
 
 test("upload token callback enforces independent document access without issuing real tokens", async () => {
   state.session = { user: employee };
+  process.env.BLOB_READ_WRITE_TOKEN = "vercel_blob_rw_test_token"; // el SDK está simulado; solo evita el chequeo de config
   const request = () => new Request("http://localhost/api/blob/upload", { method: "POST", body: JSON.stringify({ pathname: "docs/05/test.pdf", clientPayload: JSON.stringify({ moduleId: "m1" }) }) });
   assert.equal((await api.uploadToken(request())).status, 400);
   state.records = [record({ canSubmitForms: true })];
@@ -254,6 +255,23 @@ test("upload token callback enforces independent document access without issuing
   assert.equal((await api.uploadToken(request())).status, 200);
   state.records = [record({ canView: false, canSubmitForms: true })];
   assert.equal((await api.uploadToken(request())).status, 400);
+});
+
+test("upload token route explains a missing Blob token in Spanish", async () => {
+  state.session = { user: employee };
+  state.records = [record({ canUploadDocs: true })];
+  const saved = process.env.BLOB_READ_WRITE_TOKEN;
+  delete process.env.BLOB_READ_WRITE_TOKEN;
+  const silenced = console.error;
+  console.error = () => {};
+  try {
+    const res = await api.uploadToken(new Request("http://localhost/api/blob/upload", { method: "POST", body: "{}" }));
+    assert.equal(res.status, 500);
+    assert.match((await res.json()).error, /almacenamiento de archivos no está configurado/);
+  } finally {
+    console.error = silenced;
+    process.env.BLOB_READ_WRITE_TOKEN = saved;
+  }
 });
 
 

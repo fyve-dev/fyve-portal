@@ -2,7 +2,8 @@
 
 import { head } from "@vercel/blob";
 import { revalidatePath } from "next/cache";
-import { z } from "zod";
+import { z } from "./zod-es";
+import { failResult } from "./errors";
 import { audit } from "./audit";
 import { baseContentType, isOwnBlobUrl, PRODUCT_PHOTO_PREFIX, PRODUCT_PHOTO_TYPES } from "./blob";
 import { pick, productSchema, SUPPLIER_FIELDS, supplierSchema } from "./catalog";
@@ -11,7 +12,7 @@ import type { ActionResult } from "./documents-actions";
 import { prisma } from "./prisma";
 
 function fail(e: unknown): { ok: false; error: string } {
-  return { ok: false, error: e instanceof Error ? e.message : "Error inesperado" };
+  return failResult(e, "catalog");
 }
 
 function firstIssue(e: z.ZodError) {
