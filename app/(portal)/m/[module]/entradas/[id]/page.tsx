@@ -37,7 +37,7 @@ export default async function EntryPage({ params }: PageProps<"/m/[module]/entra
     include: { user: { select: { name: true } } },
   });
 
-  const folio = formatFolio(e.formatCode, e.folio);
+  const folio = formatFolio(e.formatCode, e.folio, e.conforming);
   const date = dateToISO(e.date);
 
   return (

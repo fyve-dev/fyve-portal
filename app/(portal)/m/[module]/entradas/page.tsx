@@ -29,7 +29,8 @@ export default async function EntriesPage({ params, searchParams }: PageProps<"/
     ...(f.supplier ? { supplierId: f.supplier } : {}),
     ...(f.user ? { receivedById: f.user } : {}),
     ...(f.line !== "all" ? { line: f.line } : {}),
-    ...(f.status === "nc" ? { conforming: false, voidedAt: null } : f.status === "void" ? { voidedAt: { not: null } } : {}),
+    // Conformes, No conformes y Anuladas nunca se mezclan (las no conformes no entran al almacén).
+    ...(f.status === "ok" ? { conforming: true, voidedAt: null } : f.status === "nc" ? { conforming: false, voidedAt: null } : { voidedAt: { not: null } }),
   };
 
   // Opciones de los filtros: solo productos, proveedores y personas que tienen entradas.

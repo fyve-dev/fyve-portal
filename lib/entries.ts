@@ -86,7 +86,18 @@ export const formatQtyUnit = (quantity: string | number, unit: UnitKey) => {
   return `${formatQty(n)} ${n === 1 ? label : `${label}s`}`;
 };
 
-export const formatFolio = (formatCode: string, folio: number) => `${formatCode} · ${String(folio).padStart(6, "0")}`;
+/**
+ * Conformes y No conformes llevan consecutivos separados por formato: las no conformes
+ * no entran al almacén. La llave del contador de conformes es el código del formato.
+ */
+export const folioKey = (formatCode: string, conforming: boolean) => (conforming ? formatCode : `${formatCode}-NC`);
+
+/** Folio completo: "FCAL-03 · 000008" (conforme) o "FCAL-03 · NC-000003" (no conforme). */
+export const formatFolio = (formatCode: string, folio: number, conforming: boolean) =>
+  `${formatCode} · ${conforming ? "" : "NC-"}${String(folio).padStart(6, "0")}`;
+
+/** Folio corto para listas: "#8" o "NC-3". */
+export const shortFolio = (folio: number, conforming: boolean) => (conforming ? `#${folio}` : `NC-${folio}`);
 
 /** Decimales permitidos en la cantidad: solo el kilo se fracciona; piezas, cajas, bultos y manojos son enteros. */
 export const quantityDecimals = (unit: UnitKey | "") => (unit === "KILOGRAMO" ? 3 : 0);
@@ -188,8 +199,9 @@ export function compareCodes(a: string, b: string) {
 
 /* ───────────────────────── Filtros del listado ───────────────────────── */
 
+/** Conformes, No conformes y Anuladas se ven por separado; Conformes es la vista por defecto. */
 export const ENTRY_STATUS = {
-  all: "Todas",
+  ok: "Conformes",
   nc: "No conformes",
   void: "Anuladas",
 } as const;
@@ -206,7 +218,7 @@ export type EntryFilters = {
   status: EntryStatusKey;
 };
 
-export const EMPTY_FILTERS: EntryFilters = { from: "", to: "", product: "", supplier: "", user: "", line: "all", status: "all" };
+export const EMPTY_FILTERS: EntryFilters = { from: "", to: "", product: "", supplier: "", user: "", line: "all", status: "ok" };
 export const FILTER_KEYS = Object.keys(EMPTY_FILTERS) as (keyof EntryFilters)[];
 
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -228,7 +240,7 @@ export function parseEntryFilters(sp: Record<string, string | string[] | undefin
     supplier: id("supplier"),
     user: id("user"),
     line: LINE_KEYS.includes(line as EntryLineKey) ? (line as EntryLineKey) : "all",
-    status: Object.hasOwn(ENTRY_STATUS, status) ? (status as EntryStatusKey) : "all",
+    status: Object.hasOwn(ENTRY_STATUS, status) ? (status as EntryStatusKey) : "ok",
   };
 }
 
@@ -241,4 +253,4 @@ export function filtersToSearch(f: EntryFilters) {
 
 /** Cuántos filtros están activos. */
 export const activeFilterCount = (f: EntryFilters) =>
-  (f.from || f.to ? 1 : 0) + (f.product ? 1 : 0) + (f.supplier ? 1 : 0) + (f.user ? 1 : 0) + (f.line !== "all" ? 1 : 0) + (f.status !== "all" ? 1 : 0);
+  (f.from || f.to ? 1 : 0) + (f.product ? 1 : 0) + (f.supplier ? 1 : 0) + (f.user ? 1 : 0) + (f.line !== "all" ? 1 : 0) + (f.status !== "ok" ? 1 : 0);

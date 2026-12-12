@@ -13,6 +13,7 @@ import {
   formatISODate,
   formatMoney,
   formatQty,
+  shortFolio,
   UNITS,
   type DocTypeKey,
   type EntryFilters,
@@ -97,12 +98,14 @@ export function EntryList({
 
   const active = activeFilterCount(f) + (query.trim() ? 1 : 0);
   const anything = active > 0 || query.trim() !== "";
+  // Solo cambió el Estado (No conformes / Anuladas): no es "sin resultados por filtros".
+  const onlyStatus = !query.trim() && active === (f.status !== "ok" ? 1 : 0);
 
   const filtered = useMemo(() => {
     const nq = normalize(q.trim());
     if (!nq) return rows;
     return rows.filter((r) =>
-      normalize(`${r.productName} ${r.productCode} ${r.supplierName} ${r.docNumber} ${r.lot} ${r.folio} ${r.receivedBy}`).includes(nq),
+      normalize(`${r.productName} ${r.productCode} ${r.supplierName} ${r.docNumber} ${r.lot} ${shortFolio(r.folio, r.conforming)} ${r.receivedBy}`).includes(nq),
     );
   }, [rows, q]);
 
@@ -194,13 +197,16 @@ export function EntryList({
 
       <Card className={cn("overflow-hidden transition-opacity", pending && "opacity-60")}>
         {filtered.length === 0 ? (
-          <EmptyState icon={<ClipboardList />} title={anything ? "Sin entradas con estos filtros" : "Aún no hay entradas"}>
+          <EmptyState
+            icon={<ClipboardList />}
+            title={onlyStatus || !anything ? `Aún no hay entradas ${STATUS_NOUN[f.status]}` : `Sin entradas ${STATUS_NOUN[f.status]} con estos filtros`}
+          >
             {q && truncated
               ? "La búsqueda solo revisa las 500 entradas más recientes. Elige fechas, producto o proveedor para buscar más atrás."
-              : anything
-                ? "Cambia o quita algún filtro para ver más registros."
-                : "Cuando se registre la primera entrada aparecerá aquí."}
-            {anything && (
+              : onlyStatus || !anything
+                ? STATUS_EMPTY[f.status]
+                : "Cambia o quita algún filtro para ver más registros."}
+            {anything && !onlyStatus && (
               <div className="mt-4">
                 <Button variant="secondary" onClick={clearAll}>
                   <X /> Limpiar filtros
@@ -218,7 +224,9 @@ export function EntryList({
                 >
                   <div className="hidden w-20 shrink-0 text-center sm:block">
                     <div className="text-[13px] text-ink-3">{r.formatCode}</div>
-                    <div className="font-mono text-[15px] font-medium tabular-nums">#{r.folio}</div>
+                    <div className={cn("font-mono text-[15px] font-medium tabular-nums", !r.conforming && "text-red-700")}>
+                      {shortFolio(r.folio, r.conforming)}
+                    </div>
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
@@ -234,7 +242,7 @@ export function EntryList({
                     </div>
                     <div className="mt-0.5 text-sm text-ink-3">
                       Lote <span className="font-medium text-ink-2 tabular-nums">{r.lot}</span> · Recibió {r.receivedBy}
-                      <span className="sm:hidden"> · #{r.folio}</span>
+                      <span className={cn("sm:hidden", !r.conforming && "text-red-700")}> · {shortFolio(r.folio, r.conforming)}</span>
                     </div>
                   </div>
                   <div className="hidden text-right font-semibold tabular-nums md:block">{formatMoney(Number(r.total))}</div>
@@ -250,12 +258,21 @@ export function EntryList({
           ? `${filtered.length} de ${rows.length} ${rows.length === 1 ? "entrada" : "entradas"} coinciden con “${q.trim()}”`
           : truncated
             ? `Mostrando las ${rows.length} más recientes de ${total}. Usa los filtros para ver las demás.`
-            : `${total} ${total === 1 ? "entrada" : "entradas"}`}
+            : `${total} ${total === 1 ? "entrada" : "entradas"} ${total === 1 ? STATUS_NOUN_ONE[f.status] : STATUS_NOUN[f.status]}`}
         {!q.trim() && total > 0 && f.status !== "void" && <> · {formatMoney(Number(sumTotal))} sin contar anuladas</>}
       </p>
     </>
   );
 }
+
+/** "entradas conformes", "entradas no conformes", "entradas anuladas". */
+const STATUS_NOUN: Record<EntryStatusKey, string> = { ok: "conformes", nc: "no conformes", void: "anuladas" };
+const STATUS_EMPTY: Record<EntryStatusKey, string> = {
+  ok: "Cuando se registre la primera entrada conforme aparecerá aquí.",
+  nc: "Aquí aparecen las entradas que no pasaron la revisión de calidad. No entran al almacén.",
+  void: "Aquí aparecen las entradas que un administrador anuló.",
+};
+const STATUS_NOUN_ONE: Record<EntryStatusKey, string> = { ok: "conforme", nc: "no conforme", void: "anulada" };
 
 /** Un filtro activo se marca con el anillo de marca, como un campo seleccionado. */
 const activeRing = "ring-2 ring-brand-500/70 bg-brand-50/40";

@@ -15,6 +15,7 @@
     "db:seed": "prisma db seed",
     "db:studio": "prisma studio",
     "db:import": "node --conditions=react-server --import tsx --env-file=.env scripts/import-catalogs.ts",
+    "test:entries": "node --test tests/entries.test.mjs",
     "test:errors": "node --test tests/errors.test.mjs"
   },
   "dependencies": {
