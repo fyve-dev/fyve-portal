@@ -1,4 +1,4 @@
-import { ClipboardList, PackagePlus } from "lucide-react";
+import { ClipboardList } from "lucide-react";
 import { requireUser } from "@/lib/dal";
 import { loadForms } from "@/lib/explorer";
 import { ModuleIcon } from "@/lib/module-icons";
@@ -27,7 +27,7 @@ export default async function FormsPage() {
               <Card className="flex h-full flex-col gap-4 p-4 sm:p-5">
                 <div className="flex items-start gap-4">
                   <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-brand-50 text-brand-600 ring-1 ring-brand-200/70">
-                    <PackagePlus className="size-7" />
+                    <f.icon className="size-7" />
                   </span>
                   <div className="min-w-0 flex-1">
                     <h2 className="text-lg">{f.title}</h2>
@@ -42,7 +42,7 @@ export default async function FormsPage() {
                 <div className="grid grid-cols-2 gap-3">
                   {f.canSubmit ? (
                     <ButtonLink href={f.newHref} variant="brand" size="lg">
-                      <PackagePlus /> {f.newLabel}
+                      <f.icon /> {f.newLabel}
                     </ButtonLink>
                   ) : null}
                   <ButtonLink href={f.href} variant="secondary" size="lg" className={f.canSubmit ? undefined : "col-span-2"}>

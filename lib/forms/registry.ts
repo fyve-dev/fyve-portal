@@ -1,3 +1,5 @@
+import { PackagePlus, UserCheck, type LucideIcon } from "lucide-react";
+
 /**
  * Registros (formatos digitales) por módulo. Cada formulario vive en código bajo
  * /m/<módulo>/<slug>; aquí se declara para que la página del módulo lo muestre.
@@ -5,20 +7,36 @@
 export type FormDef = {
   slug: string;
   title: string;
+  /** Nombre corto (migas de pan, botón de regreso). */
+  shortTitle: string;
   /** Códigos FCAL/FMTTO que cubre. */
   codes: string[];
   description: string;
   newLabel: string;
+  icon: LucideIcon;
 };
 
 export const FORMS: Record<string, FormDef[]> = {
+  "03": [
+    {
+      slug: "buenas-practicas",
+      title: "Buenas prácticas del personal",
+      shortTitle: "Buenas prácticas",
+      codes: ["FCAL-02"],
+      description: "Chequeo preoperativo diario: aseo, salud, uniforme y EPP de cada trabajador.",
+      newLabel: "Nueva revisión",
+      icon: UserCheck,
+    },
+  ],
   "05": [
     {
       slug: "entradas",
       title: "Entradas de materia prima",
+      shortTitle: "Entradas",
       codes: ["FCAL-04", "FCAL-03"],
       description: "Recepción de producto: venta general y Food Service.",
       newLabel: "Nueva entrada",
+      icon: PackagePlus,
     },
   ],
 };

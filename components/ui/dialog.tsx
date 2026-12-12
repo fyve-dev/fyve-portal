@@ -9,6 +9,7 @@ import { Button } from "./button";
  * Diálogo modal sobre <dialog> nativo (foco atrapado, Esc y top-layer gratis).
  * Entra y sale por el mismo camino; si se vuelve a abrir mientras se cierra,
  * se cancela la salida sin parpadeo.
+ * Un campo con `data-autofocus` recibe el foco al abrir.
  * `dismissible={false}` bloquea Esc / clic fuera (p. ej. mientras se sube un archivo).
  */
 export function Dialog({
@@ -40,7 +41,12 @@ export function Dialog({
     if (!el) return;
     if (open) {
       el.removeAttribute("data-closing");
-      if (!el.open) el.showModal();
+      if (!el.open) {
+        el.showModal();
+        // showModal() enfoca el primer botón (Cerrar); un campo marcado con data-autofocus recibe el foco
+        // para que el teclado salga listo para escribir (autoFocus de React corre antes de abrir).
+        el.querySelector<HTMLElement>("[data-autofocus]")?.focus();
+      }
       return;
     }
     if (!el.open) return;

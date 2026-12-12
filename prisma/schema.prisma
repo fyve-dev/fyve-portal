@@ -41,6 +41,9 @@ model User {
   auditLogs        AuditLog[]
   stockEntries     StockEntry[]      @relation("EntryReceivedBy")
   voidedEntries    StockEntry[]      @relation("EntryVoidedBy")
+  hygieneReviews   HygieneCheck[]    @relation("HygieneReviewedBy")
+  voidedHygiene    HygieneCheck[]    @relation("HygieneVoidedBy")
+  createdWorkers   Worker[]          @relation("WorkerCreatedBy")
 
   @@map("user")
 }
@@ -231,8 +234,8 @@ model Product {
 model Supplier {
   id           String   @id @default(cuid())
   code         String   @unique // cve_prov del ERP
-  name         String   // nombre comercial
-  legalName    String?  // razón social o nombre fiscal de la persona física
+  name         String // nombre comercial
+  legalName    String? // razón social o nombre fiscal de la persona física
   rfc          String?
   curp         String?
   contactName  String?
@@ -335,4 +338,70 @@ model FolioCounter {
   value Int    @default(0)
 
   @@map("folio_counter")
+}
+
+// ───────────────────────── Registros: BPM (módulo 03) ─────────────────────────
+
+/// Personal operativo que se revisa en FCAL-02. No tienen cuenta en el portal.
+/// Nunca se borra: "dar de baja" = active = false.
+model Worker {
+  id          String   @id @default(cuid())
+  name        String
+  active      Boolean  @default(true)
+  createdById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  createdBy User?             @relation("WorkerCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  rows      HygieneCheckRow[]
+
+  @@index([active, name])
+  @@map("worker")
+}
+
+/// FCAL-02 Buenas prácticas de manufactura (chequeo preoperativo): una revisión por día.
+/// Nunca se borra: se anula (voidedAt) con motivo.
+model HygieneCheck {
+  id           String    @id @default(cuid())
+  formatCode   String    @default("FCAL-02")
+  folio        Int       @unique
+  date         DateTime  @db.Date
+  conforming   Boolean // todos los presentes cumplieron todo
+  reviewedById String
+  createdAt    DateTime  @default(now())
+  voidedAt     DateTime?
+  voidedById   String?
+  voidReason   String?
+
+  reviewedBy User              @relation("HygieneReviewedBy", fields: [reviewedById], references: [id], onDelete: Restrict)
+  voidedBy   User?             @relation("HygieneVoidedBy", fields: [voidedById], references: [id], onDelete: SetNull)
+  rows       HygieneCheckRow[]
+
+  @@index([date])
+  @@map("hygiene_check")
+}
+
+/// Un trabajador presente en la revisión del día (los ausentes no tienen fila).
+model HygieneCheckRow {
+  id               String  @id @default(cuid())
+  checkId          String
+  workerId         String
+  workerName       String // copia al momento del registro
+  clean            Boolean // correctamente aseado
+  healthy          Boolean // sin lesiones y/o enfermedad
+  uniformPpe       Boolean // uniforme limpio completo y EPP
+  noJewelry        Boolean // sin maquillaje / sin joyería
+  handWashing      Boolean // lavado de manos
+  hairnetMask      Boolean // cofia y cubrebocas
+  shortNails       Boolean // uñas cortas, sin decoración
+  conforming       Boolean
+  observation      String?
+  correctiveAction String?
+
+  check  HygieneCheck @relation(fields: [checkId], references: [id], onDelete: Cascade)
+  worker Worker       @relation(fields: [workerId], references: [id], onDelete: Restrict)
+
+  @@unique([checkId, workerId])
+  @@index([workerId, conforming])
+  @@map("hygiene_check_row")
 }

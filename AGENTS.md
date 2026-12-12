@@ -58,6 +58,11 @@ Employees use the portal mostly **on an iPad** (portrait and landscape, touch, o
   - Failed quality checks require an observation and the record is flagged **No conforme**.
   - Records are never deleted: they are voided (`voidedAt`, admin only).
   - Numeric fields use the on-screen `NumericKeypad` (iPads have no numbers-only keyboard).
+- **FCAL-02 Buenas prácticas del personal** (module 03, slug `buenas-practicas`): daily pre-operative check of workers (`HygieneCheck` + `HygieneCheckRow`, rules in `lib/hygiene.ts`, actions in `lib/hygiene-actions.ts`, UI in `components/hygiene/*`).
+  - **One active record per day** (client confirmed): enforced in the create transaction with `pg_advisory_xact_lock` + lookup (Prisma 6 has no partial unique index). Single folio sequence `FCAL-02` (no NC split).
+  - 7 criteria in the paper order; absent workers have no row. Any ✕ requires **observation and corrective/preventive action**; the record is flagged "con observaciones". Reincidence (same criterion in the last 30 days) is warned in the wizard.
+  - Wizard: Asistencia (preselects the last record's attendance) → one worker per screen with "Cumple todo" → Excel-like summary grid. List has a "Semana" view that rebuilds the paper weekly sheet.
+  - **Workers** (`Worker`): staff without portal accounts. Anyone with Formularios in module 03 (and admins) can add (also from inside the wizard), rename and "dar de baja" (`active=false`); never deleted. Page: `/m/<03>/buenas-practicas/trabajadores`.
 - Still to do for forms: drawn signatures (signature_pad → Blob), print view, Excel export. Priorities from the client's PDF: "+" = FCAL-03, FCAL-02, FCAL-01, FCAL-14/15/16; "++" = FCAL-27, FCAL-05, FCAL-07, FMTTO-03; "+++" = the rest.
 
 ## Useful commands
