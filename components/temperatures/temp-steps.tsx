@@ -12,6 +12,8 @@ import {
   parseTempText,
   rangeLabel,
   SLOTS,
+  TEMP_MAX,
+  TEMP_MIN,
   type ColdUnit,
   type Slot,
 } from "@/lib/temperatures";
@@ -27,12 +29,14 @@ export type Note = { observation: string; correctiveAction: string };
 export type LastReading = { temp: number | null; date: string; slot: Slot };
 
 /** Estado de un equipo según lo capturado. */
-export type UnitState = "pending" | "ok" | "bad" | "oos";
+/** invalid = fuera de la escala del termómetro (error de dedo): no cuenta como capturado. */
+export type UnitState = "pending" | "ok" | "bad" | "oos" | "invalid";
 
 export function unitState(u: ColdUnit, text: string | undefined, oos: boolean): UnitState {
   if (oos) return "oos";
   const t = parseTempText(text ?? "");
   if (t === null) return "pending";
+  if (t < TEMP_MIN || t > TEMP_MAX) return "invalid";
   return inRange(limitsOf(u), t) ? "ok" : "bad";
 }
 
@@ -91,7 +95,7 @@ export function ReadingsStep({
   const text = values[unit.key] ?? "";
   const state = unitState(unit, text, !!oos[unit.key]);
   const prev = last[unit.key];
-  const remaining = COLD_UNITS.filter((u) => unitState(u, values[u.key], !!oos[u.key]) === "pending").length;
+  const remaining = COLD_UNITS.filter((u) => ["pending", "invalid"].includes(unitState(u, values[u.key], !!oos[u.key]))).length;
 
   return (
     // En horizontal: datos y equipos a la izquierda, teclado a la derecha desde arriba (todo cabe sin desplazar).
@@ -133,15 +137,15 @@ export function ReadingsStep({
               </ButtonLink>
             </div>
           ) : (
-          <div className="min-w-0 sm:col-span-full">
-            <span className={ui.label}>Registra</span>
-            <div className={cn(ui.group, "flex h-12 items-center gap-3 px-3 text-[17px] font-semibold")}>
-              <span className="grid size-8 shrink-0 place-items-center rounded-full bg-brand-50 text-[13px] font-bold text-brand-700">
-                {initials(recorder)}
-              </span>
-              <span className="truncate">{recorder}</span>
+            <div className="min-w-0 sm:col-span-full">
+              <span className={ui.label}>Registra</span>
+              <div className={cn(ui.group, "flex h-12 items-center gap-3 px-3 text-[17px] font-semibold")}>
+                <span className="grid size-8 shrink-0 place-items-center rounded-full bg-brand-50 text-[13px] font-bold text-brand-700">
+                  {initials(recorder)}
+                </span>
+                <span className="truncate">{recorder}</span>
+              </div>
             </div>
-          </div>
           )}
         </div>
 
@@ -157,11 +161,11 @@ export function ReadingsStep({
                   type="button"
                   onClick={() => onSelect(i)}
                   aria-current={on ? "true" : undefined}
-                  aria-label={`${u.name}, ${u.location}: ${st === "pending" ? "sin capturar" : st === "oos" ? "fuera de servicio" : `${show(v)} grados${st === "bad" ? ", fuera de rango" : ""}`}`}
+                  aria-label={`${u.name}, ${u.location}: ${st === "pending" ? "sin capturar" : st === "oos" ? "fuera de servicio" : `${show(v)} grados${st === "bad" ? ", fuera de rango" : st === "invalid" ? ", fuera de escala" : ""}`}`}
                   className={cn(
                     "pressable relative flex min-h-[5.5rem] w-full flex-col items-start justify-between gap-1 rounded-2xl px-3 py-2.5 text-left transition-[background-color,box-shadow]",
                     st === "ok" && "bg-brand-50 ring-1 ring-brand-200 ring-inset",
-                    st === "bad" && "bg-red-50 ring-1 ring-red-300 ring-inset",
+                    (st === "bad" || st === "invalid") && "bg-red-50 ring-1 ring-red-300 ring-inset",
                     st === "oos" && "bg-amber-50 ring-1 ring-amber-200 ring-inset",
                     st === "pending" && ui.raised,
                     on && "ring-2 ring-ink ring-offset-2 ring-offset-canvas",
@@ -176,7 +180,7 @@ export function ReadingsStep({
                       className={cn(
                         "text-[1.625rem] leading-none font-bold tabular-nums",
                         st === "pending" && !v && "text-ink-3/60",
-                        st === "bad" && "text-red-700",
+                        (st === "bad" || st === "invalid") && "text-red-700",
                         st === "oos" && "text-[15px] leading-tight font-semibold text-amber-800",
                       )}
                     >
@@ -225,7 +229,7 @@ export function ReadingsStep({
         <div
           className={cn(
             "flex h-16 items-center justify-end rounded-xl bg-surface px-4 ring-2 ring-inset",
-            state === "bad" ? "ring-red-400" : state === "ok" ? "ring-brand-500" : "ring-ink/15",
+            state === "bad" || state === "invalid" ? "ring-red-400" : state === "ok" ? "ring-brand-500" : "ring-ink/15",
           )}
           aria-live="polite"
         >
@@ -233,6 +237,11 @@ export function ReadingsStep({
             <span className="mr-auto text-[17px] font-medium text-amber-800">Sin lectura: fuera de servicio</span>
           ) : (
             <>
+              {state === "invalid" && (
+                <span className="mr-auto flex items-center gap-1.5 text-[15px] leading-tight font-semibold text-red-700">
+                  <TriangleAlert className="size-5 shrink-0" /> Revisa: de {TEMP_MIN} a {TEMP_MAX} °C
+                </span>
+              )}
               {state === "bad" && (
                 <span className="mr-auto flex items-center gap-1.5 text-[15px] leading-tight font-semibold text-red-700">
                   <TriangleAlert className="size-5 shrink-0" /> Fuera de rango
@@ -243,7 +252,7 @@ export function ReadingsStep({
                   "text-[2.25rem] font-bold tabular-nums",
                   !text && "text-ink-3/50",
                   fresh && text && "text-ink-2",
-                  state === "bad" && "text-red-700",
+                  (state === "bad" || state === "invalid") && "text-red-700",
                 )}
               >
                 {text ? show(text) : unit.kind === "congelador" ? "−0" : "0"}

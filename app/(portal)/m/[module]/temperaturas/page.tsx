@@ -61,6 +61,10 @@ export default async function TempLogsPage({ params, searchParams }: PageProps<"
                 temp: r.tempC === null ? null : Number(r.tempC),
                 oos: r.outOfService,
                 ok: r.conforming,
+                // Lo guardado en la lectura, no lo vigente: la hoja de un mes pasado no cambia.
+                name: r.unitName,
+                min: r.minC === null ? null : Number(r.minC),
+                max: r.maxC === null ? null : Number(r.maxC),
               },
             ]),
           ),

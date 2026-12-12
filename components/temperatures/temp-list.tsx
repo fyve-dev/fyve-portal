@@ -43,7 +43,7 @@ export type TempRow = {
   voided: boolean;
 };
 
-type Cell = { temp: number | null; oos: boolean; ok: boolean };
+type Cell = { temp: number | null; oos: boolean; ok: boolean; name: string; min: number | null; max: number | null };
 export type MonthData = {
   month: string;
   days: string[];
@@ -222,7 +222,8 @@ export function TempList({
           </Card>
           <p className="mt-3 text-center text-[15px] text-ink-3 tabular-nums">
             {q.trim()
-              ? `${filtered.length} de ${rows.length} coinciden con “${q.trim()}”`
+              ? `${filtered.length} de ${rows.length} coinciden con “${q.trim()}”` +
+                (truncated ? `. La búsqueda solo revisa las ${rows.length} rondas más recientes; usa las fechas para buscar más atrás.` : "")
               : truncated
                 ? `Mostrando las ${rows.length} más recientes de ${total}. Usa las fechas para ver las demás.`
                 : `${total} ${total === 1 ? "ronda" : "rondas"}`}
@@ -313,7 +314,12 @@ const PAD = { l: 30, r: 6, t: 8, b: 20 };
 function UnitMonth({ base, unit, data, today }: { base: string; unit: ColdUnit; data: MonthData; today: string }) {
   const [table, setTable] = useState(false);
   const scale = CHART_SCALE[unit.kind];
-  const lim = limitsOf(unit);
+  // Nombre y rango guardados en las lecturas del mes (el más reciente); si no hay, los vigentes.
+  const saved = data.logs.map((l) => l.readings[unit.key]).filter((c): c is Cell => !!c);
+  const latest = saved.at(-1);
+  const lim = latest ? { min: latest.min, max: latest.max } : limitsOf(unit);
+  const name = latest?.name ?? unit.name;
+  const others = [...new Set(saved.map((c) => rangeLabel({ min: c.min, max: c.max })))].filter((r) => r !== rangeLabel(lim));
   const n = data.days.length * 2;
   const x = (dayIdx: number, slot: 6 | 12) => PAD.l + ((dayIdx * 2 + (slot === 12 ? 1 : 0) + 0.5) / n) * (W - PAD.l - PAD.r);
   const clamp = (t: number) => Math.min(scale.max, Math.max(scale.min, t));
@@ -343,10 +349,12 @@ function UnitMonth({ base, unit, data, today }: { base: string; unit: ColdUnit; 
         )}
         <div className="min-w-0 flex-1">
           <h3 className="truncate font-semibold">
-            {unit.name} <span className="font-normal text-ink-3">· {unit.location}</span>
+            {name} <span className="font-normal text-ink-3">· {unit.location}</span>
           </h3>
           <p className="text-[13px] text-ink-3">
-            Rango {rangeLabel(lim)} · {points.length} lecturas
+            Rango {rangeLabel(lim)}
+            {others.length > 0 && <span className="font-semibold text-amber-700"> (en el mes también {others.join(", ")})</span>} · {points.length}{" "}
+            lecturas
             {bad > 0 && <span className="font-semibold text-red-700"> · {bad} fuera de rango</span>}
           </p>
         </div>
@@ -358,7 +366,7 @@ function UnitMonth({ base, unit, data, today }: { base: string; unit: ColdUnit; 
       {table ? (
         <MonthTable base={base} unit={unit} data={data} today={today} />
       ) : (
-        <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label={`Temperaturas de ${unit.name} en ${monthLabel(data.month)}`}>
+        <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label={`Temperaturas de ${name} en ${monthLabel(data.month)}`}>
           <rect x={PAD.l} y={bandTop} width={W - PAD.l - PAD.r} height={Math.max(0, bandBottom - bandTop)} className="fill-brand-500/10" />
           {ticks.map((t) => (
             <g key={t}>
@@ -414,7 +422,7 @@ function MonthTable({ base, unit, data, today }: { base: string; unit: ColdUnit;
               Día
             </th>
             {days.map((d) => (
-              <th key={d} scope="col" className="min-w-11 px-0.5 font-semibold text-ink-2">
+              <th key={d} scope="col" className="min-w-11 px-1 font-semibold text-ink-2">
                 {Number(d.slice(8))}
               </th>
             ))}
@@ -430,7 +438,7 @@ function MonthTable({ base, unit, data, today }: { base: string; unit: ColdUnit;
                 const log = byKey.get(`${d}|${slot}`);
                 const c = log?.readings[unit.key];
                 return (
-                  <td key={d} className="px-0.5 py-0.5">
+                  <td key={d} className="px-1 py-1">
                     {log && c ? (
                       <Link
                         href={`${base}/${log.id}`}
@@ -455,7 +463,7 @@ function MonthTable({ base, unit, data, today }: { base: string; unit: ColdUnit;
               Inic.
             </th>
             {days.map((d) => (
-              <td key={d} className="px-0.5 text-[13px] leading-tight text-ink-3">
+              <td key={d} className="px-1 text-[13px] leading-tight text-ink-3">
                 {[byKey.get(`${d}|6`)?.initials, byKey.get(`${d}|12`)?.initials].filter(Boolean).join(" ") || "—"}
               </td>
             ))}

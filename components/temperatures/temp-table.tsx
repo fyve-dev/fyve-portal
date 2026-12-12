@@ -37,8 +37,26 @@ export function ReadingsTable({ rows, onRow }: { rows: TableReading[]; onRow?: (
           {rows.map((r) => {
             const cells = (
               <>
-                <th scope="row" className="py-1.5 pr-2 pl-4 font-normal sm:pl-5">
-                  <span className="font-semibold">{r.name}</span> <span className="text-[13px] text-ink-3 max-sm:block">{r.location}</span>
+                <th scope="row" className={cn("pr-2 pl-4 font-normal sm:pl-5", onRow ? "py-0.5" : "py-1.5")}>
+                  {onRow ? (
+                    // Botón real: también se corrige con teclado o lector de pantalla (la fila entera responde al toque).
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onRow(r.key);
+                      }}
+                      aria-label={`Corregir la temperatura de ${r.name}`}
+                      className="min-h-11 rounded-lg text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
+                    >
+                      <span className="font-semibold text-brand-700">{r.name}</span>{" "}
+                      <span className="text-[13px] text-ink-3 max-sm:block">{r.location}</span>
+                    </button>
+                  ) : (
+                    <>
+                      <span className="font-semibold">{r.name}</span> <span className="text-[13px] text-ink-3 max-sm:block">{r.location}</span>
+                    </>
+                  )}
                 </th>
                 <td className={cn("px-2 py-2 text-right text-xl font-semibold tabular-nums", !r.conforming && "text-red-700")}>
                   {r.outOfService ? (

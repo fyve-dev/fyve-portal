@@ -16,6 +16,8 @@ import {
   rangeLabel,
   SLOTS,
   TEMP_FORMAT,
+  TEMP_MAX,
+  TEMP_MIN,
   TEMP_SLUG,
   type Slot,
 } from "@/lib/temperatures";
@@ -56,9 +58,12 @@ type Draft = {
   values: Record<string, string>;
   oos: Record<string, boolean>;
   notes: Record<string, Note>;
+  /** Desviación que se está explicando (índice entre las desviaciones). */
+  dev?: number;
 };
 
 const DRAFT_TTL = 12 * 60 * 60 * 1000;
+const scaleError = `revisa la temperatura (${TEMP_MIN} a ${TEMP_MAX} °C)`;
 const EMPTY_NOTE: Note = { observation: "", correctiveAction: "" };
 const noopSubscribe = () => () => {};
 
@@ -99,7 +104,8 @@ export function TempWizard({ data }: { data: TempWizardData }) {
   const deviationUnits = COLD_UNITS.filter((_, i) => states[i] === "bad" || states[i] === "oos");
   const steps: StepKey[] = deviationUnits.length ? ["readings", "deviations", "summary"] : ["readings", "summary"];
   const stepIndex = Math.max(steps.indexOf(d.step), 0);
-  const allDone = states.every((s) => s !== "pending");
+  const isDone = (s: (typeof states)[number]) => s !== "pending" && s !== "invalid";
+  const allDone = states.every(isDone);
 
   // Dirección de la animación entre pasos.
   const [prevIndex, setPrevIndex] = useState(stepIndex);
@@ -154,8 +160,10 @@ export function TempWizard({ data }: { data: TempWizardData }) {
     ([6, 12] as Slot[]).filter((s) => data.taken[`${d.date}|${s}`]).map((s) => [s, data.taken[`${d.date}|${s}`]]),
   ) as Partial<Record<Slot, string>>;
 
-  const firstPending = states.findIndex((s) => s === "pending");
-  const firstBadNote = deviationUnits.find((u) => noteBlocker(d.notes[u.key]) !== null);
+  const firstPending = states.findIndex((s) => !isDone(s));
+  const firstBadNote = deviationUnits.findIndex((u) => noteBlocker(d.notes[u.key]) !== null);
+  const devCursor = Math.min(Math.max(d.dev ?? 0, 0), Math.max(deviationUnits.length - 1, 0));
+  const devUnit = deviationUnits[devCursor];
 
   const blocker = (step: StepKey): string | null => {
     if (step === "readings") {
@@ -163,20 +171,51 @@ export function TempWizard({ data }: { data: TempWizardData }) {
       if (d.date > data.today) return "La fecha no puede ser futura";
       if (d.date < data.minDate) return `Solo se pueden capturar los últimos ${BACKDATE_DAYS} días`;
       if (takenId) return `La ronda de las ${SLOTS[d.slot]} ya está registrada`;
-      if (firstPending !== -1) return `Falta ${COLD_UNITS[firstPending].name}`;
+      if (firstPending !== -1)
+        return states[firstPending] === "invalid" ? `${COLD_UNITS[firstPending].name}: ${scaleError}` : `Falta ${COLD_UNITS[firstPending].name}`;
       return null;
     }
-    if (step === "deviations" && firstBadNote) return `${firstBadNote.name}: ${noteBlocker(d.notes[firstBadNote.key])!.toLowerCase()}`;
+    // En desviaciones: la tarjeta que está en pantalla.
+    if (step === "deviations" && devUnit) {
+      const why = noteBlocker(d.notes[devUnit.key]);
+      return why && `${devUnit.name}: ${why.toLowerCase()}`;
+    }
     return null;
+  };
+  /** Para guardar: cualquier desviación sin explicar. */
+  const anyDeviationBlocker = () => {
+    if (firstBadNote === -1) return null;
+    const u = deviationUnits[firstBadNote];
+    return `${u.name}: ${noteBlocker(d.notes[u.key])!.toLowerCase()}`;
   };
 
   const nextStep = () => steps[Math.min(stepIndex + 1, steps.length - 1)];
   const next = () => {
     const why = blocker(d.step);
     if (why) return void toast.error(why);
+    if (d.step === "deviations") {
+      // Una desviación por pantalla: a la siguiente sin explicar; si ya no hay, al resumen.
+      const after = deviationUnits.findIndex((u, i) => i > devCursor && noteBlocker(d.notes[u.key]) !== null);
+      const pending = after !== -1 ? after : firstBadNote !== -1 && firstBadNote !== devCursor ? firstBadNote : -1;
+      if (pending !== -1) return goDev(pending);
+      if (devCursor < deviationUnits.length - 1 && firstBadNote !== -1) return goDev(devCursor + 1);
+      return go("summary");
+    }
+    if (d.step === "readings" && deviationUnits.length) {
+      toast.dismiss();
+      return change(() => ({ step: "deviations", dev: firstBadNote === -1 ? 0 : firstBadNote }));
+    }
     go(nextStep());
   };
-  const back = () => go(steps[Math.max(stepIndex - 1, 0)]);
+  const goDev = (i: number) => {
+    toast.dismiss();
+    change(() => ({ step: "deviations", dev: i }));
+  };
+  const back = () => {
+    if (d.step === "deviations" && devCursor > 0) return goDev(devCursor - 1);
+    if (d.step === "summary" && deviationUnits.length) return goDev(deviationUnits.length - 1);
+    go(steps[Math.max(stepIndex - 1, 0)]);
+  };
 
   // ───────────── Teclado ─────────────
   const unit = COLD_UNITS[d.active];
@@ -216,9 +255,10 @@ export function TempWizard({ data }: { data: TempWizardData }) {
   };
   const advance = () => {
     // Al siguiente equipo que falte (después del actual); si no hay, al siguiente paso.
-    const after = states.findIndex((s, i) => i > d.active && s === "pending");
+    if (states[d.active] === "invalid") return void toast.error(`${unit.name}: ${scaleError}`);
+    const after = states.findIndex((s, i) => i > d.active && !isDone(s));
     const any = after !== -1 ? after : firstPending !== -1 && firstPending !== d.active ? firstPending : -1;
-    const currentDone = states[d.active] !== "pending";
+    const currentDone = isDone(states[d.active]);
     if (any !== -1 && (currentDone || any !== d.active)) return select(any);
     if (allDone) return next();
     if (!currentDone) return void toast.error(`Anota la temperatura de ${unit.name}`);
@@ -256,14 +296,15 @@ export function TempWizard({ data }: { data: TempWizardData }) {
     }));
 
   const submit = async () => {
-    for (const s of ["readings", "deviations"] as StepKey[]) {
-      if (s === "deviations" && !deviationUnits.length) continue;
-      const why = blocker(s);
-      if (why) {
-        go(s);
-        toast.error(why);
-        return;
-      }
+    const readingsWhy = blocker("readings");
+    if (readingsWhy) {
+      go("readings");
+      return void toast.error(readingsWhy);
+    }
+    const devWhy = anyDeviationBlocker();
+    if (devWhy) {
+      goDev(firstBadNote);
+      return void toast.error(devWhy);
     }
     setSaving(true);
     try {
@@ -349,14 +390,14 @@ export function TempWizard({ data }: { data: TempWizardData }) {
 
   const isLast = stepIndex === steps.length - 1;
   const why = isLast ? null : blocker(d.step);
-  const doneCount = states.filter((s) => s !== "pending").length;
+  const doneCount = states.filter(isDone).length;
   const status =
-    why && !(d.step === "readings" && !takenId && firstPending !== -1)
+    why && !(d.step === "readings" && !takenId && firstPending !== -1 && states[firstPending] === "pending")
       ? why
       : d.step === "readings"
         ? `${doneCount} de ${COLD_UNITS.length} equipos`
         : d.step === "deviations"
-          ? `${deviationUnits.length - deviationUnits.filter((u) => noteBlocker(d.notes[u.key])).length} de ${deviationUnits.length} explicadas`
+          ? `Desviación ${devCursor + 1} de ${deviationUnits.length}`
           : `Paso ${stepIndex + 1} de ${steps.length}`;
 
   return (
@@ -376,7 +417,7 @@ export function TempWizard({ data }: { data: TempWizardData }) {
             </div>
           )}
         </div>
-        <ol className={cn("mt-2 grid gap-1.5", steps.length === 3 ? "grid-cols-3" : "grid-cols-2")} aria-label="Pasos">
+        <ol className={cn("mt-2 grid gap-2", steps.length === 3 ? "grid-cols-3" : "grid-cols-2")} aria-label="Pasos">
           {steps.map((s, i) => (
             <li key={s}>
               <button
@@ -466,25 +507,42 @@ export function TempWizard({ data }: { data: TempWizardData }) {
           />
         )}
 
-        {d.step === "deviations" && (
+        {d.step === "deviations" && devUnit && (
           <div className="grid gap-3">
-            <p className="text-ink-2">
-              {deviationUnits.length === 1 ? "Un equipo quedó" : `${deviationUnits.length} equipos quedaron`} fuera de rango o sin lectura. Anota qué
-              pasó y qué se hizo.
-            </p>
-            <div className="grid gap-3 lg:grid-cols-2">
-              {deviationUnits.map((u) => (
-                <DeviationCard
-                  key={u.key}
-                  unit={u}
-                  text={d.values[u.key] ?? ""}
-                  outOfService={!!d.oos[u.key]}
-                  note={d.notes[u.key] ?? EMPTY_NOTE}
-                  onObservation={(observation) => setNote(u.key, { observation })}
-                  onAction={(correctiveAction) => setNote(u.key, { correctiveAction })}
-                />
-              ))}
-            </div>
+            {deviationUnits.length > 1 && (
+              // Todas las desviaciones: verde = explicada, gris = falta. Toca para ir.
+              <ul className="flex flex-wrap gap-2" aria-label="Desviaciones">
+                {deviationUnits.map((u, i) => {
+                  const done = noteBlocker(d.notes[u.key]) === null;
+                  return (
+                    <li key={u.key}>
+                      <button
+                        type="button"
+                        onClick={() => goDev(i)}
+                        aria-current={i === devCursor ? "true" : undefined}
+                        className={cn(
+                          "pressable flex h-11 items-center gap-1.5 rounded-full px-3.5 text-[15px] font-medium",
+                          i === devCursor && "ring-2 ring-ink ring-offset-2 ring-offset-canvas",
+                          done ? "bg-brand-500 text-white" : "bg-ink/[0.07] text-ink-2",
+                        )}
+                      >
+                        {u.name}
+                        {done && <CircleCheckBig className="size-4 shrink-0" />}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+            <DeviationCard
+              key={devUnit.key}
+              unit={devUnit}
+              text={d.values[devUnit.key] ?? ""}
+              outOfService={!!d.oos[devUnit.key]}
+              note={d.notes[devUnit.key] ?? EMPTY_NOTE}
+              onObservation={(observation) => setNote(devUnit.key, { observation })}
+              onAction={(correctiveAction) => setNote(devUnit.key, { correctiveAction })}
+            />
           </div>
         )}
 
@@ -497,7 +555,9 @@ export function TempWizard({ data }: { data: TempWizardData }) {
               )}
             >
               {deviationUnits.length ? <TriangleAlert className="size-5 shrink-0" /> : <CircleCheckBig className="size-5 shrink-0" />}
-              <strong className="tabular-nums">{states.filter((s) => s === "ok").length} de {COLD_UNITS.length} en rango</strong>
+              <strong className="tabular-nums">
+                {states.filter((s) => s === "ok").length} de {COLD_UNITS.length} en rango
+              </strong>
               {deviationUnits.length > 0 && (
                 <span>
                   · {deviationUnits.length} {deviationUnits.length === 1 ? "desviación" : "desviaciones"}
@@ -522,20 +582,10 @@ export function TempWizard({ data }: { data: TempWizardData }) {
                 }));
               }}
             />
-            {deviationUnits.length > 0 && (
-              <ul className="grid gap-2">
-                {deviationUnits.map((u) => (
-                  <li key={u.key} className="rounded-2xl bg-red-50 p-4 text-[15px] text-red-900 ring-1 ring-red-200 sm:p-5">
-                    <strong>{u.name}</strong>
-                    <div className="mt-1">Qué pasó: {d.notes[u.key]?.observation}</div>
-                    <div>Acción: {d.notes[u.key]?.correctiveAction}</div>
-                  </li>
-                ))}
-              </ul>
-            )}
             <p className="flex items-start gap-2 text-[13px] text-ink-3">
               <UserCheck className="mt-0.5 size-4 shrink-0" />
-              Registra: {data.userName}. Toca una fila para corregir su temperatura.
+              Registra: {data.userName}. Toca un equipo para corregir su temperatura
+              {deviationUnits.length > 0 && " o «Anterior» para revisar las desviaciones"}.
             </p>
           </div>
         )}
