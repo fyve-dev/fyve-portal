@@ -42,9 +42,19 @@ test("server: Next auth errors become Spanish", () => {
 
 test("server: Prisma errors are translated", () => {
   const p2002 = new Prisma.PrismaClientKnownRequestError("Unique constraint failed", { code: "P2002", clientVersion: "6" });
-  assert.equal(userMessage(p2002), "Ya existe un registro con esos datos.");
+  assert.equal(quiet(() => userMessage(p2002)), "Ya existe un registro con esos datos.");
   const p1001 = new Prisma.PrismaClientKnownRequestError("Can't reach database", { code: "P1001", clientVersion: "6" });
-  assert.match(userMessage(p1001), /base de datos/);
+  const logged = [];
+  const original = console.error;
+  console.error = (...args) => logged.push(args);
+  try {
+    assert.match(userMessage(p1001, "entries"), /base de datos/);
+  } finally {
+    console.error = original;
+  }
+  assert.equal(logged.length, 1, "translated database errors must still be logged");
+  assert.equal(logged[0][0], "[entries]");
+  assert.equal(logged[0][1], p1001);
 });
 
 test("zod: default messages are Spanish", () => {

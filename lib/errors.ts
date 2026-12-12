@@ -26,18 +26,22 @@ export function userMessage(e: unknown, context = "action"): string {
   if (digest.startsWith("NEXT_HTTP_ERROR_FALLBACK;404")) return "No se encontró lo que buscas. Puede que ya no exista.";
   if (digest.startsWith("NEXT_HTTP_ERROR_FALLBACK;401")) return "Tu sesión terminó. Vuelve a iniciar sesión.";
 
+  console.error(`[${context}]`, e); // el detalle técnico siempre queda en los logs
+  return prismaMessage(e) ?? GENERIC_ERROR;
+}
+
+const DB_UNREACHABLE = "No pudimos conectar con la base de datos. Intenta de nuevo en un momento.";
+
+/** Traducción de errores conocidos de Prisma; null si no es uno de ellos. */
+function prismaMessage(e: unknown): string | null {
   if (e instanceof Prisma.PrismaClientKnownRequestError) {
     if (e.code === "P2002") return "Ya existe un registro con esos datos.";
     if (e.code === "P2025") return "Este registro ya no existe o cambió. Recarga la página.";
     if (e.code === "P2034") return "Alguien más guardó cambios al mismo tiempo. Intenta de nuevo.";
-    if (["P1001", "P1002", "P1008", "P1017", "P2024"].includes(e.code))
-      return "No pudimos conectar con la base de datos. Intenta de nuevo en un momento.";
+    if (["P1001", "P1002", "P1008", "P1017", "P2024"].includes(e.code)) return DB_UNREACHABLE;
   }
-  if (e instanceof Prisma.PrismaClientInitializationError)
-    return "No pudimos conectar con la base de datos. Intenta de nuevo en un momento.";
-
-  console.error(`[${context}]`, e);
-  return GENERIC_ERROR;
+  if (e instanceof Prisma.PrismaClientInitializationError) return DB_UNREACHABLE;
+  return null;
 }
 
 /** Resultado de error estándar para server actions. */
