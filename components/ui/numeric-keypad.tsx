@@ -15,6 +15,7 @@ export function NumericKeypad({
   onNext,
   nextLabel = "Siguiente",
   allowDecimal = true,
+  allowNegative = false,
   className,
 }: {
   onKey: (key: string) => void;
@@ -22,6 +23,8 @@ export function NumericKeypad({
   onNext?: () => void;
   nextLabel?: ReactNode;
   allowDecimal?: boolean;
+  /** Agrega la tecla ± (temperaturas bajo cero). */
+  allowNegative?: boolean;
   className?: string;
 }) {
   const key = (
@@ -75,14 +78,21 @@ export function NumericKeypad({
       {key("7", () => onKey("7"))}
       {key("8", () => onKey("8"))}
       {key("9", () => onKey("9"))}
-      {key("0", () => onKey("0"), { className: "col-span-2" })}
+      {allowNegative && key("±", () => onKey("-"), { aria: "Cambiar signo", tone: "muted" })}
+      {key("0", () => onKey("0"), { className: allowNegative ? undefined : "col-span-2" })}
       {key(".", () => onKey("."), { disabled: !allowDecimal, aria: "Punto decimal" })}
     </div>
   );
 }
 
 /** Aplica una tecla a un texto numérico, respetando el máximo de decimales. */
-export function applyKey(current: string, key: string, maxDecimals: number) {
+export function applyKey(current: string, key: string, maxDecimals: number): string {
+  // "-" cambia el signo (solo lo manda el teclado con allowNegative).
+  if (key === "-") return current.startsWith("-") ? current.slice(1) : `-${current}`;
+  if (current.startsWith("-")) {
+    const rest = applyKey(current.slice(1), key, maxDecimals);
+    return `-${rest}`;
+  }
   if (key === ".") {
     if (maxDecimals === 0 || current.includes(".")) return current;
     return (current || "0") + ".";

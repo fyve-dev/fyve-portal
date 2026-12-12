@@ -1,4 +1,4 @@
-import { PackagePlus, UserCheck, type LucideIcon } from "lucide-react";
+import { PackagePlus, Thermometer, UserCheck, type LucideIcon } from "lucide-react";
 
 /**
  * Registros (formatos digitales) por módulo. Cada formulario vive en código bajo
@@ -37,6 +37,17 @@ export const FORMS: Record<string, FormDef[]> = {
       description: "Recepción de producto: venta general y Food Service.",
       newLabel: "Nueva entrada",
       icon: PackagePlus,
+    },
+  ],
+  "06": [
+    {
+      slug: "temperaturas",
+      title: "Temperaturas de cámaras y equipos",
+      shortTitle: "Temperaturas",
+      codes: ["FCAL-05"],
+      description: "Ronda de las 6:00 y 12:00: cámaras frías, refrigeradores y congelador.",
+      newLabel: "Nueva ronda",
+      icon: Thermometer,
     },
   ],
 };
