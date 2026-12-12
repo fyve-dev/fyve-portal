@@ -1,5 +1,6 @@
 "use client";
 
+import { clientErrorMessage, ShownError } from "@/lib/client-errors";
 import type { DocumentStatus, DocumentType } from "@prisma/client";
 import { Pencil, Upload } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -46,7 +47,7 @@ export function NewVersionButton({
     try {
       const uploaded = await uploadDocumentFile(file, { moduleId, moduleNumber, onProgress: setProgress });
       const res = await addDocumentVersion({ documentId, changeNotes: notes, file: uploaded });
-      if (!res.ok) throw new Error(res.error);
+      if (!res.ok) throw new ShownError(res.error);
       toast.success(`Versión ${res.data?.version ?? nextVersion} publicada`);
       setProgress(null);
       setOpen(false);
@@ -55,7 +56,7 @@ export function NewVersionButton({
       router.refresh();
     } catch (e) {
       setProgress(null);
-      toast.error((e as Error).message);
+      toast.error(clientErrorMessage(e, "No se pudo publicar la nueva versión. Intenta de nuevo."));
     }
   }
 
