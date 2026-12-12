@@ -23,6 +23,7 @@ import { toast } from "sonner";
 import { createEntry, type CreatedEntry } from "@/lib/entries-actions";
 import {
   buildLot,
+  describeLot,
   CHECK_KEYS,
   computeTotal,
   entryNumbersSchema,
@@ -346,11 +347,17 @@ export function EntryWizard({ data }: { data: WizardData }) {
     const p = productsById.get(s.productId);
     return (
       <div className="appear mx-auto grid max-w-xl gap-6 py-6 text-center">
-        <div className="mx-auto grid size-20 place-items-center rounded-full bg-brand-500 text-white">
-          <CircleCheckBig className="size-11" />
+        {/* La confirmación dice lo que pasó: guardada y conforme (verde) o guardada como no conforme (advertencia). */}
+        <div
+          className={cn(
+            "mx-auto grid size-20 place-items-center rounded-full text-white",
+            result.conforming ? "bg-brand-500" : "bg-red-600",
+          )}
+        >
+          {result.conforming ? <CircleCheckBig className="size-11" /> : <TriangleAlert className="size-10" />}
         </div>
         <div>
-          <h1>Entrada registrada</h1>
+          <h1>{result.conforming ? "Entrada registrada" : "Registrada como no conforme"}</h1>
           <p className="mt-1.5 text-ink-2">
             {p?.name} · {formatQty(Number(s.quantity))}{" "}
             {s.unit && UNITS[s.unit].short} ·{" "}
@@ -377,6 +384,7 @@ export function EntryWizard({ data }: { data: WizardData }) {
             <div className="num-display mt-1 text-2xl font-bold">
               {result.lot}
             </div>
+            <LotCaption lot={result.lot} className="mt-0.5" />
           </Card>
         </div>
         <div className="grid gap-3">
@@ -572,6 +580,7 @@ export function EntryWizard({ data }: { data: WizardData }) {
                 <span className="num-display text-[28px] leading-tight font-bold">
                   {buildLot(d.date, product.code)}
                 </span>
+                <LotCaption lot={buildLot(d.date, product.code)} className="text-white/75" />
               </div>
             </div>
             {!allOk && (
@@ -684,4 +693,10 @@ export function EntryWizard({ data }: { data: WizardData }) {
       </div>
     </div>
   );
+}
+
+/** Debajo del lote: qué es cada parte (código de producto · día juliano). */
+function LotCaption({ lot, className }: { lot: string; className?: string }) {
+  const text = describeLot(lot);
+  return text ? <span className={cn("block text-[13px] text-ink-3 tabular-nums", className)}>{text}</span> : null;
 }

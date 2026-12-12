@@ -2,7 +2,7 @@ import { Ban, Check, TriangleAlert, X } from "lucide-react";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { requireModule } from "@/lib/dal";
-import { CHECK_KEYS, CHECKS, dateToISO, DOC_TYPES, formatFolio, formatISODate, formatMoney, formatQtyUnit, LINES } from "@/lib/entries";
+import { CHECK_KEYS, CHECKS, dateToISO, describeLot, DOC_TYPES, formatFolio, formatISODate, formatMoney, formatQtyUnit, LINES } from "@/lib/entries";
 import { moduleHasForm } from "@/lib/forms/registry";
 import { prisma } from "@/lib/prisma";
 import { formatDateTime } from "@/lib/utils";
@@ -85,6 +85,7 @@ export default async function EntryPage({ params }: PageProps<"/m/[module]/entra
               </Row>
               <Row label="Lote interno">
                 <span className="num-display text-xl font-bold">{e.lot}</span>
+                {describeLot(e.lot) && <span className="block text-[13px] font-normal text-ink-3 tabular-nums">{describeLot(e.lot)}</span>}
               </Row>
             </dl>
           </Card>

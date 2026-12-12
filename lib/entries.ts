@@ -68,6 +68,13 @@ export function buildLot(iso: string, productCode: string) {
   return `${productCode}-${String(julianDay(iso)).padStart(3, "0")}`;
 }
 
+/** Explica el lote en palabras: "276-342" → "Producto 276 · día 342". Null si no tiene ese formato. */
+export function describeLot(lot: string) {
+  const cut = lot.lastIndexOf("-");
+  if (cut <= 0 || !/^\d{3}$/.test(lot.slice(cut + 1))) return null;
+  return `Producto ${lot.slice(0, cut)} · día ${lot.slice(cut + 1)}`;
+}
+
 /** Fecha "YYYY-MM-DD" legible: "8 dic 2026". */
 export function formatISODate(iso: string, opts: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", year: "numeric" }) {
   return new Intl.DateTimeFormat("es-MX", { ...opts, timeZone: "UTC" }).format(isoToDate(iso));
