@@ -1,5 +1,6 @@
 "use client";
 
+import { clientErrorMessage, ShownError } from "@/lib/client-errors";
 import { Archive, Camera, ImageOff, PackageSearch, Plus, RotateCcw } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useDeferredValue, useMemo, useRef, useState } from "react";
@@ -162,11 +163,11 @@ function ProductDialog({ product, open, onClose }: { product: AdminProduct | "ne
     try {
       const url = await uploadProductPhoto(file, p.code);
       const res = await setProductPhoto({ id: p.id, url });
-      if (!res.ok) throw new Error(res.error);
+      if (!res.ok) throw new ShownError(res.error);
       toast.success("Foto actualizada");
       router.refresh();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "No se pudo subir la foto");
+      toast.error(clientErrorMessage(e, "No se pudo subir la foto. Intenta de nuevo."));
     } finally {
       setPhotoBusy(false);
       if (fileRef.current) fileRef.current.value = "";

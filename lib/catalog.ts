@@ -1,5 +1,5 @@
 /** Validación compartida de catálogos (productos y proveedores). Sin dependencias de servidor. */
-import { z } from "zod";
+import { z } from "./zod-es";
 
 export const CODE_RE = /^[A-Za-z0-9-]{1,16}$/;
 

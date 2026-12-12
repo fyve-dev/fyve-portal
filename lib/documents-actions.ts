@@ -2,7 +2,8 @@
 
 import { head } from "@vercel/blob";
 import { revalidatePath } from "next/cache";
-import { z } from "zod";
+import { z } from "./zod-es";
+import { failResult, UserError } from "./errors";
 import { DocumentStatus, DocumentType } from "@prisma/client";
 import { audit } from "./audit";
 import { baseContentType, isAllowedContentType, isOwnBlobUrl } from "./blob";
@@ -29,20 +30,20 @@ type VerifiedFile = { url: string; pathname: string; fileName: string; size: num
  */
 async function verifyUploadedFile(file: z.infer<typeof fileSchema>, moduleId: string): Promise<VerifiedFile> {
   const mod = await prisma.module.findUnique({ where: { id: moduleId }, select: { number: true } });
-  if (!mod) throw new Error("Módulo no encontrado");
+  if (!mod) throw new UserError("Módulo no encontrado");
 
   let meta;
   try {
     meta = await head(file.url);
   } catch {
-    throw new Error("No se encontró el archivo subido. Intenta de nuevo.");
+    throw new UserError("No se encontró el archivo subido. Intenta de nuevo.");
   }
-  if (!meta.pathname.startsWith(`docs/${mod.number}/`)) throw new Error("El archivo no pertenece a este módulo.");
+  if (!meta.pathname.startsWith(`docs/${mod.number}/`)) throw new UserError("El archivo no pertenece a este módulo.");
   const mimeType = baseContentType(meta.contentType);
-  if (!isAllowedContentType(mimeType)) throw new Error("Tipo de archivo no permitido.");
+  if (!isAllowedContentType(mimeType)) throw new UserError("Tipo de archivo no permitido.");
 
   const taken = await prisma.documentVersion.findFirst({ where: { blobUrl: meta.url }, select: { id: true } });
-  if (taken) throw new Error("Este archivo ya está registrado en otro documento.");
+  if (taken) throw new UserError("Este archivo ya está registrado en otro documento.");
 
   return { url: meta.url, pathname: meta.pathname, fileName: file.fileName, size: meta.size, mimeType };
 }
@@ -66,7 +67,7 @@ const metaSchema = z.object({
 async function requireUploadPerm(moduleId: string) {
   const user = await requireUser();
   const perms = await getModulePerms(user, moduleId);
-  if (!perms?.canUploadDocs) throw new Error("No tienes permiso para modificar documentos en este módulo.");
+  if (!perms?.canUploadDocs) throw new UserError("No tienes permiso para modificar documentos en este módulo.");
   return user;
 }
 
@@ -123,7 +124,7 @@ export async function createDocument(input: z.input<typeof createSchema>): Promi
     await moduleRevalidate(moduleId);
     return { ok: true, data: { id: doc.id } };
   } catch (e) {
-    return { ok: false, error: (e as Error).message };
+    return failResult(e, "documents");
   }
 }
 
@@ -183,7 +184,7 @@ export async function addDocumentVersion(input: z.input<typeof versionSchema>): 
     await moduleRevalidate(doc.moduleId);
     return { ok: true, data: { version } };
   } catch (e) {
-    return { ok: false, error: (e as Error).message };
+    return failResult(e, "documents");
   }
 }
 
@@ -218,6 +219,6 @@ export async function updateDocument(input: z.input<typeof updateSchema>): Promi
     await moduleRevalidate(doc.moduleId);
     return { ok: true };
   } catch (e) {
-    return { ok: false, error: (e as Error).message };
+    return failResult(e, "documents");
   }
 }

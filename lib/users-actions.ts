@@ -3,7 +3,8 @@
 import { randomUUID } from "node:crypto";
 import { hashPassword } from "better-auth/crypto";
 import { revalidatePath } from "next/cache";
-import { z } from "zod";
+import { z } from "./zod-es";
+import { failResult, UserError } from "./errors";
 import { audit } from "./audit";
 import { requireAdmin } from "./dal";
 import type { ActionResult } from "./documents-actions";
@@ -32,7 +33,7 @@ const createSchema = z.object({
 });
 
 function fail(e: unknown): { ok: false; error: string } {
-  return { ok: false, error: e instanceof Error ? e.message : "Error inesperado" };
+  return failResult(e, "users");
 }
 
 export async function createUser(input: z.input<typeof createSchema>): Promise<ActionResult<{ id: string }>> {
@@ -198,11 +199,11 @@ export async function saveModuleAccess(input: z.input<typeof moduleAccessSchema>
     const { userId, rows } = parsed.data;
     await prisma.$transaction(async (tx) => {
       const user = await tx.user.findUnique({ where: { id: userId } });
-      if (!user) throw new Error("Usuario no encontrado");
-      if (user.role === "admin") throw new Error("Los administradores ya tienen acceso completo.");
+      if (!user) throw new UserError("Usuario no encontrado");
+      if (user.role === "admin") throw new UserError("Los administradores ya tienen acceso completo.");
       const modules = await tx.module.findMany({ select: { id: true } });
       if (!hasCompleteModules(rows, modules))
-        throw new Error("La lista de módulos cambió o está incompleta. Recarga la página e intenta de nuevo.");
+        throw new UserError("La lista de módulos cambió o está incompleta. Recarga la página e intenta de nuevo.");
 
       const select = {
         moduleId: true, canView: true, canUploadDocs: true, canSubmitForms: true,
