@@ -44,6 +44,8 @@ model User {
   hygieneReviews   HygieneCheck[]    @relation("HygieneReviewedBy")
   voidedHygiene    HygieneCheck[]    @relation("HygieneVoidedBy")
   createdWorkers   Worker[]          @relation("WorkerCreatedBy")
+  tempLogs         TempLog[]         @relation("TempLogRecordedBy")
+  voidedTempLogs   TempLog[]         @relation("TempLogVoidedBy")
 
   @@map("user")
 }
@@ -404,4 +406,50 @@ model HygieneCheckRow {
   @@unique([checkId, workerId])
   @@index([workerId, conforming])
   @@map("hygiene_check_row")
+}
+
+// ───────────────────────── Registros: temperaturas (módulo 06) ─────────────────────────
+
+/// FCAL-05 Registro de temperaturas de cámaras frías y equipos: una ronda por día y horario (6:00 / 12:00).
+/// Nunca se borra: se anula (voidedAt) con motivo.
+model TempLog {
+  id           String    @id @default(cuid())
+  formatCode   String    @default("FCAL-05")
+  folio        Int       @unique
+  date         DateTime  @db.Date
+  slot         Int // 6 = 6:00, 12 = 12:00
+  conforming   Boolean // todas las lecturas dentro de rango
+  recordedById String
+  createdAt    DateTime  @default(now())
+  voidedAt     DateTime?
+  voidedById   String?
+  voidReason   String?
+
+  recordedBy User          @relation("TempLogRecordedBy", fields: [recordedById], references: [id], onDelete: Restrict)
+  voidedBy   User?         @relation("TempLogVoidedBy", fields: [voidedById], references: [id], onDelete: SetNull)
+  readings   TempReading[]
+
+  @@index([date, slot])
+  @@map("temp_log")
+}
+
+/// Lectura de un equipo en una ronda. Nombre y límites se copian al momento del registro.
+model TempReading {
+  id               String   @id @default(cuid())
+  logId            String
+  unitKey          String
+  unitName         String
+  minC             Decimal? @db.Decimal(4, 1)
+  maxC             Decimal? @db.Decimal(4, 1)
+  tempC            Decimal? @db.Decimal(4, 1) // null = fuera de servicio
+  outOfService     Boolean  @default(false)
+  conforming       Boolean
+  observation      String?
+  correctiveAction String?
+
+  log TempLog @relation(fields: [logId], references: [id], onDelete: Cascade)
+
+  @@unique([logId, unitKey])
+  @@index([unitKey])
+  @@map("temp_reading")
 }

@@ -17,7 +17,8 @@
     "db:import": "node --conditions=react-server --import tsx --env-file=.env scripts/import-catalogs.ts",
     "test:entries": "node --test tests/entries.test.mjs",
     "test:errors": "node --test tests/errors.test.mjs",
-    "test:hygiene": "node --test tests/hygiene.test.mjs"
+    "test:hygiene": "node --test tests/hygiene.test.mjs",
+    "test:temperatures": "node --test tests/temperatures.test.mjs"
   },
   "dependencies": {
     "@prisma/client": "^6.19.3",

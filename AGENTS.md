@@ -63,7 +63,12 @@ Employees use the portal mostly **on an iPad** (portrait and landscape, touch, o
   - 7 criteria in the paper order; absent workers have no row. Any ✕ requires **observation and corrective/preventive action**; the record is flagged "con observaciones". Reincidence (same criterion in the last 30 days) is warned in the wizard.
   - Wizard: Asistencia (preselects the last record's attendance) → one worker per screen with "Cumple todo" → Excel-like summary grid. List has a "Semana" view that rebuilds the paper weekly sheet.
   - **Workers** (`Worker`): staff without portal accounts. Anyone with Formularios in module 03 (and admins) can add (also from inside the wizard), rename and "dar de baja" (`active=false`); never deleted. Page: `/m/<03>/buenas-practicas/trabajadores`.
-- Still to do for forms: drawn signatures (signature_pad → Blob), print view, Excel export. Priorities from the client's PDF: "+" = FCAL-03, FCAL-02, FCAL-01, FCAL-14/15/16; "++" = FCAL-27, FCAL-05, FCAL-07, FMTTO-03; "+++" = the rest.
+- **FCAL-05 Temperaturas de cámaras frías y equipos** (module 06, slug `temperaturas`): two rounds a day (6:00 and 12:00) over 8 units in the Excel tab order: Cámaras 1–4, Refris 1–3, Congelador 1 (`COLD_UNITS` in `lib/temperatures.ts`; keys never change). Model `TempLog` + `TempReading` (unit name and limits are snapshotted), actions in `lib/temperatures-actions.ts`, UI in `components/temperatures/*`.
+  - Limits (client confirmed): cámaras/refris **0–8 °C**, congelador **≤ −4 °C** (inclusive). Out of range or "fuera de servicio" ⇒ observation + corrective action required; the round is flagged "con desviaciones".
+  - **One active round per (date, slot)**: `pg_advisory_xact_lock` + lookup, like FCAL-02. Single folio sequence `FCAL-05`. Backdating up to 31 days.
+  - Wizard: one screen with the 8 tiles + `NumericKeypad` (`allowNegative` adds ±; congelador values start negative) → Desviaciones (only if any) → Resumen. Physical keyboard works too (digits, `-`, Enter). The keypad must never move between taps (fixed-height panel).
+  - List has a "Mes" view that rebuilds the paper sheet: one chart per unit (paper scale, acceptable band) and a "Valores" day × 6/12 table with initials.
+- Still to do for forms: drawn signatures (signature_pad → Blob), print view, Excel export. Priorities from the client's PDF: "+" = FCAL-03, FCAL-02, FCAL-01, FCAL-14/15/16; "++" = FCAL-27, FCAL-05 (done), FCAL-07, FMTTO-03; "+++" = the rest.
 
 ## Useful commands
 - `npm run dev` · `npm run lint` · `npx tsc --noEmit`
