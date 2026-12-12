@@ -40,7 +40,16 @@ state.prisma = {
     findUnique: async () => state.document,
     update: async ({ data }) => { state.writes++; Object.assign(state.document, data); },
   },
+  product: { findUnique: async () => ({ id: "p1", code: "276", name: "Limón", active: true }) },
+  supplier: { findUnique: async () => ({ id: "s1", code: "1", name: "Proveedor", active: true }) },
+  // Contador de folios: guarda la llave usada y lleva un consecutivo por llave.
+  $queryRaw: async (_strings, key) => {
+    state.counterKeys.push(key);
+    state.counters[key] = (state.counters[key] ?? 0) + 1;
+    return [{ value: state.counters[key] }];
+  },
   stockEntry: {
+    create: async ({ data }) => { state.writes++; return { id: `entry-${state.writes}`, ...data }; },
     findUnique: async () => state.entry,
     updateMany: async ({ data }) => {
       state.writes++;
@@ -89,6 +98,7 @@ beforeEach(() => Object.assign(state, {
   document: { id: "doc", moduleId: "m1", code: "DOC", title: "Antes", description: null, type: "MANUAL", status: "VIGENTE" },
   records: [record()], entry: { id: "entry", voidedAt: null, formatCode: "FCAL-04", folio: 1, productName: "Limón" },
   audits: [], invalidations: [], writes: 0, inTransaction: false, failAudit: false,
+  counterKeys: [], counters: {},
 }));
 
 test("checkbox changes keep document and form permissions independent", () => {
@@ -354,4 +364,27 @@ test("catalog import CLI can load the shared server audit helper without connect
   assert.equal(result.status, 1);
   assert.match(result.stderr, /Uso: npm run db:import/);
   assert.doesNotMatch(result.stderr, /cannot be imported|PrismaClientInitializationError|ERR_/);
+});
+
+test("conformes and no conformes draw folios from separate counters", async () => {
+  const ok = await api.createEntry(validEntry());
+  assert.equal(ok.ok, true);
+  assert.deepEqual(ok.data, { id: ok.data.id, folio: 1, formatCode: "FCAL-04", lot: ok.data.lot, conforming: true });
+
+  const nc = await api.createEntry(validEntry({ productClean: false, observations: "Producto sucio" }));
+  assert.equal(nc.ok, true);
+  assert.equal(nc.data.conforming, false);
+  assert.equal(nc.data.folio, 1, "the first no conforme starts its own sequence");
+
+  const ok2 = await api.createEntry(validEntry());
+  assert.equal(ok2.data.folio, 2, "no conformes do not consume conforme folios");
+  assert.deepEqual(state.counterKeys, ["FCAL-04", "FCAL-04-NC", "FCAL-04"]);
+  assert.match(state.audits[0].summary, /FCAL-04 · 000001/);
+  assert.match(state.audits[1].summary, /FCAL-04 · NC-000001:.*NO CONFORME/);
+});
+
+test("voiding a no conforme names its NC folio in the audit log", async () => {
+  state.entry = { id: "entry", voidedAt: null, formatCode: "FCAL-03", folio: 3, conforming: false, productName: "Limón" };
+  assert.equal((await api.voidEntry({ id: "entry", reason: "Captura duplicada" })).ok, true);
+  assert.match(state.audits[0].summary, /FCAL-03 · NC-000003/);
 });

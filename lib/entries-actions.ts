@@ -5,7 +5,7 @@ import { z } from "zod";
 import { audit } from "./audit";
 import { getModulePerms, requireUser } from "./dal";
 import type { ActionResult } from "./documents-actions";
-import { buildLot, computeTotal, CHECK_KEYS, entrySchema, formatQtyUnit, isoToDate, LINES, type EntryInput } from "./entries";
+import { buildLot, computeTotal, CHECK_KEYS, entrySchema, folioKey, formatFolio, formatQtyUnit, isoToDate, LINES, type EntryInput } from "./entries";
 import { moduleHasForm } from "./forms/registry";
 import { prisma } from "./prisma";
 
@@ -19,7 +19,7 @@ async function loadModule(moduleId: string) {
   return mod;
 }
 
-export type CreatedEntry = { id: string; folio: number; formatCode: string; lot: string };
+export type CreatedEntry = { id: string; folio: number; formatCode: string; lot: string; conforming: boolean };
 
 export async function createEntry(input: EntryInput): Promise<ActionResult<CreatedEntry>> {
   const parsed = entrySchema.safeParse(input);
@@ -43,11 +43,13 @@ export async function createEntry(input: EntryInput): Promise<ActionResult<Creat
     const lot = buildLot(d.date, product.code);
     const conforming = CHECK_KEYS.every((k) => d[k]);
     const formatCode = LINES[d.line].formatCode;
+    const counterKey = folioKey(formatCode, conforming);
 
     const entry = await prisma.$transaction(async (tx) => {
       // Contador atómico: INSERT … ON CONFLICT evita folios repetidos con capturas simultáneas.
+      // Conformes y No conformes tienen consecutivos separados (las no conformes no entran al almacén).
       const [{ value: folio }] = await tx.$queryRaw<{ value: number }[]>`
-        INSERT INTO "folio_counter" ("key", "value") VALUES (${formatCode}, 1)
+        INSERT INTO "folio_counter" ("key", "value") VALUES (${counterKey}, 1)
         ON CONFLICT ("key") DO UPDATE SET "value" = "folio_counter"."value" + 1
         RETURNING "value"`;
 
@@ -87,7 +89,7 @@ export async function createEntry(input: EntryInput): Promise<ActionResult<Creat
           action: "entry.create",
           entity: "StockEntry",
           entityId: entry.id,
-          summary: `Registró la entrada ${formatCode} #${folio}: ${formatQtyUnit(d.quantity, d.unit)} de ${product.name} (lote ${lot})${conforming ? "" : " — NO CONFORME"}`,
+          summary: `Registró la entrada ${formatFolio(formatCode, folio, conforming)}: ${formatQtyUnit(d.quantity, d.unit)} de ${product.name} (lote ${lot})${conforming ? "" : " — NO CONFORME"}`,
           after: {
             formatCode,
             folio,
@@ -111,7 +113,7 @@ export async function createEntry(input: EntryInput): Promise<ActionResult<Creat
     });
 
     revalidatePath(`/m/${mod.slug}`, "layout");
-    return { ok: true, data: { id: entry.id, folio: entry.folio, formatCode, lot } };
+    return { ok: true, data: { id: entry.id, folio: entry.folio, formatCode, lot, conforming } };
   } catch (e) {
     return fail(e);
   }
@@ -148,7 +150,7 @@ export async function voidEntry(input: z.input<typeof voidSchema>): Promise<Acti
           action: "entry.void",
           entity: "StockEntry",
           entityId: entry.id,
-          summary: `Anuló la entrada ${entry.formatCode} #${entry.folio} (${entry.productName}): ${parsed.data.reason}`,
+          summary: `Anuló la entrada ${formatFolio(entry.formatCode, entry.folio, entry.conforming)} (${entry.productName}): ${parsed.data.reason}`,
           before: { voidedAt: null },
           after: { voidReason: parsed.data.reason },
         },

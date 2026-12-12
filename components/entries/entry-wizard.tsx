@@ -357,11 +357,19 @@ export function EntryWizard({ data }: { data: WizardData }) {
             {s.docType && DOC_TYPES[s.docType]} {s.docNumber}
           </p>
         </div>
+        {!result.conforming && (
+          <div className="flex items-start gap-3 rounded-2xl bg-red-50 p-4 text-left text-red-800 ring-1 ring-red-200 sm:p-5">
+            <TriangleAlert className="mt-0.5 size-5 shrink-0" />
+            <p>
+              <strong>No conforme:</strong> se guardó con folio de no conformes y no entra al almacén.
+            </p>
+          </div>
+        )}
         <div className="grid grid-cols-2 gap-3">
           <Card className="p-4 sm:p-5">
-            <div className="text-[15px] text-ink-3">Folio</div>
+            <div className="text-[15px] text-ink-3">{result.conforming ? "Folio" : "Folio no conforme"}</div>
             <div className="mt-1 text-xl font-semibold tabular-nums">
-              {formatFolio(result.formatCode, result.folio)}
+              {formatFolio(result.formatCode, result.folio, result.conforming)}
             </div>
           </Card>
           <Card className="p-4 sm:p-5">
@@ -380,7 +388,7 @@ export function EntryWizard({ data }: { data: WizardData }) {
             <Button size="lg" variant="secondary" onClick={fresh}>
               <PackagePlus /> Nueva entrada
             </Button>
-            <ButtonLink size="lg" variant="secondary" href={listHref}>
+            <ButtonLink size="lg" variant="secondary" href={result.conforming ? listHref : `${listHref}?status=nc`}>
               <ClipboardList /> Ver registros
             </ButtonLink>
           </div>

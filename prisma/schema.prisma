@@ -321,7 +321,7 @@ model StockEntry {
   receivedBy User     @relation("EntryReceivedBy", fields: [receivedById], references: [id], onDelete: Restrict)
   voidedBy   User?    @relation("EntryVoidedBy", fields: [voidedById], references: [id], onDelete: SetNull)
 
-  @@unique([formatCode, folio])
+  @@unique([formatCode, conforming, folio]) // conformes y no conformes llevan consecutivos separados
   @@index([date])
   @@index([receivedById, productId])
   @@index([productId, supplierId])
