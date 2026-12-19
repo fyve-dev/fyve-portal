@@ -42,8 +42,16 @@ async function requireFormAccess(user: CurrentUser, moduleId: string) {
 }
 
 const lock = (tx: Tx, key: string) => tx.$queryRaw`SELECT 1 AS "ok" FROM pg_advisory_xact_lock(hashtext(${key}))`;
-/** La lista de un departamento no cambia mientras se guarda un registro (ni al revés). */
-const lockItems = (tx: Tx, department: DepartmentKey) => lock(tx, `cleaning:items:${department}`);
+/**
+ * La lista de un departamento no cambia mientras se guarda un registro (ni al revés).
+ * Devuelve la hora de la base ya con el candado: `now()` es la del inicio de la transacción, anterior a la espera,
+ * y la hoja del mes compara estas horas para saber qué lista estaba vigente en cada registro.
+ */
+async function lockItems(tx: Tx, department: DepartmentKey): Promise<Date> {
+  await lock(tx, `cleaning:items:${department}`);
+  const [{ at }] = await tx.$queryRaw<{ at: Date }[]>`SELECT clock_timestamp() AS "at"`;
+  return at;
+}
 
 // ───────────────────────── Registro diario ─────────────────────────
 
@@ -70,7 +78,7 @@ export async function createCleaningLog(input: CleaningLogInput): Promise<Create
       const existing = await tx.cleaningLog.findFirst({ where: { department: d.department, date, voidedAt: null }, select: { id: true } });
       if (existing) return { existingId: existing.id } as const;
 
-      await lockItems(tx, d.department);
+      const at = await lockItems(tx, d.department);
       const [items, workers] = await Promise.all([
         tx.cleaningItem.findMany({ where: { department: d.department, active: true }, orderBy: [{ position: "asc" }, { createdAt: "asc" }] }),
         tx.worker.findMany({ where: { id: { in: d.workerIds }, active: true }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
@@ -108,6 +116,7 @@ export async function createCleaningLog(input: CleaningLogInput): Promise<Create
           date,
           conforming: notDone.length === 0,
           recordedById: user.id,
+          createdAt: at,
           rows: { create: rows },
           workers: { create: workers.map((w) => ({ workerId: w.id, workerName: w.name })) },
         },
@@ -116,6 +125,7 @@ export async function createCleaningLog(input: CleaningLogInput): Promise<Create
       await audit(
         {
           userId: user.id,
+          at,
           action: "cleaning.create",
           entity: "CleaningLog",
           entityId: log.id,
@@ -218,14 +228,14 @@ export async function saveCleaningItem(input: { id?: string; fields: CleaningIte
   try {
     const user = await requireItemAdmin();
     await prisma.$transaction(async (tx) => {
-      await lockItems(tx, fields.department);
+      const at = await lockItems(tx, fields.department);
       const trackedSince = isoToDate(todayISO());
       if (!id) {
         await assertUniqueItem(tx, { department: fields.department, areaKey: fields.areaKey }, fields.name);
         const last = await tx.cleaningItem.aggregate({ where: { department: fields.department, areaKey: fields.areaKey }, _max: { position: true } });
-        const item = await tx.cleaningItem.create({ data: { ...fields, position: (last._max.position ?? 0) + 1, trackedSince, createdById: user.id } });
+        const item = await tx.cleaningItem.create({ data: { ...fields, position: (last._max.position ?? 0) + 1, trackedSince, createdById: user.id, createdAt: at } });
         await audit(
-          { userId: user.id, action: "cleaning_item.create", entity: "CleaningItem", entityId: item.id, summary: `Agregó a limpieza: ${itemLabel(item)}`, after: fields },
+          { at, userId: user.id, action: "cleaning_item.create", entity: "CleaningItem", entityId: item.id, summary: `Agregó a limpieza: ${itemLabel(item)}`, after: fields },
           tx,
         );
         return;
@@ -240,6 +250,7 @@ export async function saveCleaningItem(input: { id?: string; fields: CleaningIte
       await audit(
         {
           userId: user.id,
+          at,
           action: "cleaning_item.update",
           entity: "CleaningItem",
           entityId: id,
@@ -269,7 +280,7 @@ export async function setCleaningItemActive(input: z.input<typeof activeSchema>)
     await prisma.$transaction(async (tx) => {
       const found = await tx.cleaningItem.findUnique({ where: { id }, select: { department: true } });
       if (!found) throw new UserError("Actividad no encontrada");
-      await lockItems(tx, found.department);
+      const at = await lockItems(tx, found.department);
       const item = await tx.cleaningItem.findUniqueOrThrow({ where: { id } }); // releída dentro del candado
       if (item.active === active) return;
       if (active) await assertUniqueItem(tx, { department: item.department, areaKey: item.areaKey }, item.name, id);
@@ -277,6 +288,7 @@ export async function setCleaningItemActive(input: z.input<typeof activeSchema>)
       await audit(
         {
           userId: user.id,
+          at,
           action: active ? "cleaning_item.restore" : "cleaning_item.archive",
           entity: "CleaningItem",
           entityId: id,
