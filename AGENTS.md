@@ -82,7 +82,12 @@ Employees use the portal mostly **on an iPad** (portrait and landscape, touch, o
   - Who cleaned = one or more `Worker` (shared list), chosen in the last step, never preselected. Shown as a tap-to-select grid with search, like FCAL-02 attendance, not a `SearchSelect` (approved in the plan). `recordedBy` = the inspector.
   - If the list changes while someone fills the form, the action returns `stale` and the wizard refreshes without losing answers. Answers are tied to the item's name and frequency (`answerKey`): a renamed item must be confirmed again.
   - List has a "Hoy" strip and a "Mes" view that rebuilds the paper sheet (items × days + initials). Its rows are the list in force when each record was captured, rebuilt from the `cleaning_item.*` audit rows (`itemAt`): keep writing `before` with the old name/frequency/active on every change, and stamp records and changes with the time returned by `lockItems` (not `now()`).
-- Still to do for forms: drawn signatures (signature_pad → Blob), print view, Excel export. Priorities from the client's PDF: "+" = FCAL-03, FCAL-02, FCAL-01, FCAL-14/15/16 (done); "++" = FCAL-27 (done), FCAL-05 (done), FCAL-07, FMTTO-03; "+++" = the rest.
+- **FCAL-07 Cloro residual y pH en agua** (module 06, slug `cloro`): one water check a day. Model `WaterCheck` (limits and instrument are snapshotted), rules in `lib/water.ts`, actions in `lib/water-actions.ts`, UI in `components/water/*`.
+  - Chlorine is one of the 6 kit levels (3, 1.5, 1, 0.5, 0.2, 0 ppm); acceptable **0.2–1.5 ppm**. pH is required (0–14, 2 decimals); acceptable **6.5–8.5** (usual drinking-water limit, the client has not confirmed it). Limits are inclusive.
+  - Anything out of range requires one observation + corrective action for the whole check.
+  - **One active record per day**: `pg_advisory_xact_lock` + lookup. Single folio sequence `FCAL-07`. Backdating up to 31 days.
+  - Wizard: one screen (6 buttons + `NumericKeypad`) that saves directly when in range; a second step only to explain a deviation. List has a "Mes" view that rebuilds the paper sheet (1–16 / 17–31, levels × days, pH, initials).
+- Still to do for forms: drawn signatures (signature_pad → Blob), print view, Excel export. Priorities from the client's PDF: "+" = FCAL-03, FCAL-02, FCAL-01, FCAL-14/15/16 (done); "++" = FCAL-27 (done), FCAL-05 (done), FCAL-07 (done), FMTTO-03; "+++" = the rest.
 
 ## Useful commands
 - `npm run dev` · `npm run lint` · `npx tsc --noEmit`

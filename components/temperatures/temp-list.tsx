@@ -234,7 +234,7 @@ export function TempList({
   );
 }
 
-function DayBadge({ iso }: { iso: string }) {
+export function DayBadge({ iso }: { iso: string }) {
   return (
     <div className="grid w-14 shrink-0 place-items-center rounded-xl bg-canvas py-1.5 ring-1 ring-line">
       <span className="text-[13px] font-medium text-ink-3 uppercase">{formatISODate(iso, { month: "short" }).replace(".", "")}</span>
@@ -474,11 +474,11 @@ function MonthTable({ base, unit, data, today }: { base: string; unit: ColdUnit;
   );
 }
 
-function Legend({ children }: { children: ReactNode }) {
+export function Legend({ children }: { children: ReactNode }) {
   return <span className="inline-flex items-center gap-1.5">{children}</span>;
 }
 
-function FilterField({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
+export function FilterField({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
   return (
     <div className={cn("grid min-w-0 gap-1.5", className)}>
       <span className="px-1 text-[13px] font-semibold text-ink-2">{label}</span>

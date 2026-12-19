@@ -1,4 +1,4 @@
-import { FlaskConical, PackagePlus, SprayCan, Thermometer, UserCheck, type LucideIcon } from "lucide-react";
+import { Droplets, FlaskConical, PackagePlus, SprayCan, Thermometer, UserCheck, type LucideIcon } from "lucide-react";
 
 /**
  * Registros (formatos digitales) por módulo. Cada formulario vive en código bajo
@@ -62,6 +62,15 @@ export const FORMS: Record<string, FormDef[]> = {
       description: "Ronda de las 6:00 y 12:00: cámaras frías, refrigeradores y congelador.",
       newLabel: "Nueva ronda",
       icon: Thermometer,
+    },
+    {
+      slug: "cloro",
+      title: "Cloro residual y pH en agua",
+      shortTitle: "Cloro y pH",
+      codes: ["FCAL-07"],
+      description: "Revisión diaria del agua con el kit de cloro: ppm de cloro residual y pH.",
+      newLabel: "Nueva revisión",
+      icon: Droplets,
     },
     {
       slug: "limpieza",
