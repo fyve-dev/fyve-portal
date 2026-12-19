@@ -349,7 +349,8 @@ export function CleaningWizard({ data }: { data: CleaningWizardData }) {
 
   return (
     <div className="mx-auto w-full max-w-5xl pb-[calc(3rem+env(safe-area-inset-bottom))]">
-      <header className="mb-3">
+      {/* Mientras se guarda no se puede cambiar nada: lo que se tocara ya no iría en el registro. */}
+      <header inert={saving} className={cn("mb-3 transition-opacity", saving && "opacity-60")}>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <BackLink href={listHref} className="mb-0">
             Limpieza
@@ -420,7 +421,7 @@ export function CleaningWizard({ data }: { data: CleaningWizardData }) {
         </div>
       )}
 
-      <div key={`step-${step}`} className={dir === "forward" ? "step-forward" : "step-back"}>
+      <div key={`step-${step}`} inert={saving} className={cn("transition-opacity", dir === "forward" ? "step-forward" : "step-back", saving && "opacity-60")}>
         {step === "department" && (
           <DepartmentStep
             date={d.date}
