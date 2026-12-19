@@ -153,6 +153,9 @@ const note = z
 
 const rowSchema = z.object({
   itemId: z.string().min(1).max(60),
+  /** Lo que decía la actividad cuando se respondió: si un admin la cambió, hay que volver a confirmarla. */
+  name: z.string().max(200),
+  frequency: z.enum(FREQUENCY_KEYS as [FrequencyKey, ...FrequencyKey[]]),
   done: z.boolean(),
   observation: note,
   correctiveAction: note,
@@ -187,16 +190,38 @@ export type CleaningLogInput = z.input<typeof cleaningLogSchema>;
  * Compara lo capturado con la lista vigente del departamento. Devuelve el motivo si ya no coincide
  * (la lista cambió mientras se llenaba) o null si todo está bien.
  */
-export function rowsMismatch(items: { id: string; name: string; frequency: FrequencyKey }[], rows: { itemId: string; done: boolean }[]): string | null {
+export function rowsMismatch(
+  items: { id: string; name: string; frequency: FrequencyKey }[],
+  rows: { itemId: string; name: string; frequency: FrequencyKey; done: boolean }[],
+): string | null {
   const byId = new Map(items.map((i) => [i.id, i]));
   const answered = new Set(rows.map((r) => r.itemId));
   if (rows.some((r) => !byId.has(r.itemId))) return "Una actividad ya no está en la lista.";
+  const changed = rows.find((r) => byId.get(r.itemId)!.name !== r.name || byId.get(r.itemId)!.frequency !== r.frequency);
+  if (changed) return `Vuelve a confirmar: ${byId.get(changed.itemId)!.name}.`;
   const missing = items.find((i) => i.frequency === "DIARIO" && !answered.has(i.id));
   if (missing) return `Falta responder: ${missing.name}.`;
   // Lo no diario que no se hizo no se registra: sigue pendiente.
   const notDaily = rows.find((r) => !r.done && byId.get(r.itemId)!.frequency !== "DIARIO");
-  if (notDaily) return `${byId.get(notDaily.itemId)!.name} ya no es diaria.`;
+  if (notDaily) return `${byId.get(notDaily.itemId)!.name} no es diaria: solo se registra si se hizo.`;
   return null;
+}
+
+/** Identifica una actividad tal como se mostró: si cambia su nombre o frecuencia, la respuesta anterior ya no vale. */
+export const answerKey = (i: { id: string; name: string; frequency: FrequencyKey }) => `${i.id}|${i.frequency}|${i.name}`;
+
+/* ───────────────────────── Lista vigente en el pasado ───────────────────────── */
+
+export type ItemState = { name: string; frequency: FrequencyKey; active: boolean };
+/** Cambio de una actividad en la bitácora: `before` trae solo los campos que cambiaron, con su valor anterior. */
+export type ItemChange = { at: Date; before: Partial<ItemState> };
+
+/** Cómo estaba una actividad en un momento dado, deshaciendo los cambios posteriores. null = no existía o estaba quitada. */
+export function itemAt(item: ItemState & { createdAt: Date }, changes: readonly ItemChange[], at: Date): ItemState | null {
+  if (item.createdAt > at) return null;
+  const state: ItemState = { name: item.name, frequency: item.frequency, active: item.active };
+  for (const c of [...changes].sort((a, b) => b.at.getTime() - a.at.getTime())) if (c.at > at) Object.assign(state, c.before);
+  return state.active ? state : null;
 }
 
 export const cleaningItemSchema = z

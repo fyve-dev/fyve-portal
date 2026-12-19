@@ -1,7 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import { ClipboardPlus, ListChecks } from "lucide-react";
 import { notFound } from "next/navigation";
-import { CLEANING_SLUG, DEPARTMENT_KEYS, parseCleaningFilters, periodStatus } from "@/lib/cleaning";
+import { CLEANING_SLUG, DEPARTMENT_KEYS, itemAt, type ItemChange, parseCleaningFilters, periodStatus } from "@/lib/cleaning";
 import { loadCleaningStatus } from "@/lib/cleaning-data";
 import { requireModule } from "@/lib/dal";
 import { dateToISO, isoToDate, todayISO } from "@/lib/entries";
@@ -123,21 +123,43 @@ async function loadList(f: ReturnType<typeof parseCleaningFilters>): Promise<{ r
 async function loadMonth(department: CleaningMonth["department"], month: string): Promise<Omit<CleaningMonth, "since">> {
   const days = monthDays(month);
   const end = isoToDate(days[days.length - 1]);
-  const [logs, current] = await Promise.all([
+  const [logs, all] = await Promise.all([
     prisma.cleaningLog.findMany({
       where: { department, voidedAt: null, date: { gte: isoToDate(days[0]), lte: end } },
       orderBy: { date: "asc" },
       include: { rows: { include: { item: { select: { position: true } } } }, workers: { select: { workerName: true }, orderBy: { workerName: "asc" } } },
     }),
-    // Vigentes que aún no se han hecho en el mes: también tienen su renglón, como en el papel.
-    prisma.cleaningItem.findMany({ where: { department, active: true, trackedSince: { lte: end } } }),
+    prisma.cleaningItem.findMany({ where: { department } }),
   ]);
-  // Lo guardado en el registro más reciente del mes, no lo vigente: la hoja de un mes pasado no cambia.
+  // Renglones de la hoja: la lista que estaba vigente al capturar cada registro, incluido lo que no se hizo.
+  // Se reconstruye con la bitácora, así que editar o quitar una actividad después no cambia las hojas pasadas.
+  const changes: Record<string, ItemChange[]> = {};
+  if (logs.length > 0) {
+    const first = new Date(Math.min(...logs.map((l) => l.createdAt.getTime())));
+    const events = await prisma.auditLog.findMany({
+      where: {
+        entity: "CleaningItem",
+        entityId: { in: all.map((i) => i.id) },
+        action: { in: ["cleaning_item.update", "cleaning_item.archive", "cleaning_item.restore"] },
+        at: { gt: first },
+      },
+      select: { entityId: true, at: true, before: true },
+    });
+    for (const e of events) (changes[e.entityId!] ??= []).push({ at: e.at, before: e.before as ItemChange["before"] });
+  }
   const items = new Map<string, CleaningMonth["items"][number] & { position: number }>();
-  if (logs.length > 0 || month === monthOf(todayISO()))
-    for (const i of current) items.set(i.id, { id: i.id, areaKey: i.areaKey, name: i.name, frequency: i.frequency, position: i.position });
-  for (const l of logs)
+  const addListAt = (at: Date) => {
+    for (const i of all) {
+      const was = itemAt(i, changes[i.id] ?? [], at);
+      if (was) items.set(i.id, { id: i.id, areaKey: i.areaKey, name: was.name, frequency: was.frequency, position: i.position });
+    }
+  };
+  for (const l of logs) {
+    addListAt(l.createdAt);
     for (const r of l.rows) items.set(r.itemId, { id: r.itemId, areaKey: r.areaKey, name: r.itemName, frequency: r.frequency, position: r.item.position });
+  }
+  // En el mes en curso manda lo vigente; lo ya quitado conserva el renglón que tenía.
+  if (month === monthOf(todayISO())) addListAt(new Date());
   return {
     department,
     month,

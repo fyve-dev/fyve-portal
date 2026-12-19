@@ -10,6 +10,7 @@ import {
   CLEANING_SLUG,
   DEPARTMENT_KEYS,
   DEPARTMENTS,
+  answerKey,
   findArea,
   formatCleaningFolio,
   groupByArea,
@@ -57,7 +58,7 @@ type Draft = {
   step: StepKey;
   date: string;
   department: DepartmentKey | null;
-  /** Lo diario: sí / no. */
+  /** Respuestas y notas van por `answerKey`: si la actividad cambia mientras se llena, hay que volver a confirmarla. Lo diario: sí / no. */
   answers: Record<string, boolean>;
   /** Lo no diario que sí se hizo. */
   extras: Record<string, boolean>;
@@ -104,6 +105,8 @@ export function CleaningWizard({ data }: { data: CleaningWizardData }) {
   const [saving, setSaving] = useState(false);
   const [result, setResult] = useState<(CreatedCleaningLog & { date: string; department: DepartmentKey }) | null>(null);
   const [draftDismissed, setDraftDismissed] = useState(false);
+  /** Tras intentar avanzar con la explicación incompleta, el error sale junto a cada campo. */
+  const [showErrors, setShowErrors] = useState(false);
   const [adding, setAdding] = useState<number | null>(null);
   /** Agregados aquí mismo, mientras llegan los datos nuevos del servidor. */
   const [added, setAdded] = useState<WizardWorker[]>([]);
@@ -123,10 +126,14 @@ export function CleaningWizard({ data }: { data: CleaningWizardData }) {
   const items = d.department ? data.items[d.department] : [];
   const daily = items.filter((i) => i.frequency === "DIARIO");
   const periodic = d.department ? pendingFor(d.department, d.date) : [];
-  const extras = periodic.filter((i) => d.extras[i.id]);
+  const answers: Record<string, boolean> = {};
+  for (const i of daily) if (answerKey(i) in d.answers) answers[i.id] = d.answers[answerKey(i)];
+  const noteOf = (i: WizardItem): Note | undefined => d.notes[answerKey(i)];
+  const keyOf = (id: string) => answerKey(items.find((i) => i.id === id)!);
+  const extras = periodic.filter((i) => d.extras[answerKey(i)]);
   // En el orden en que se ven en pantalla.
-  const notDone = d.department ? groupByArea(d.department, daily.filter((i) => d.answers[i.id] === false)).flatMap((g) => g.rows) : [];
-  const doneCount = daily.filter((i) => d.answers[i.id]).length + extras.length;
+  const notDone = d.department ? groupByArea(d.department, daily.filter((i) => answers[i.id] === false)).flatMap((g) => g.rows) : [];
+  const doneCount = daily.filter((i) => answers[i.id]).length + extras.length;
   const selected = new Set(d.workers.filter((id) => workers.some((w) => w.id === id)));
 
   const steps: StepKey[] = [
@@ -187,6 +194,7 @@ export function CleaningWizard({ data }: { data: CleaningWizardData }) {
   };
   const go = (to: StepKey, issue = 0) => {
     toast.dismiss();
+    setShowErrors(false);
     change(() => ({ step: to, issue }));
   };
 
@@ -194,8 +202,8 @@ export function CleaningWizard({ data }: { data: CleaningWizardData }) {
   const takenId = d.department ? data.taken[`${d.department}|${d.date}`] : undefined;
   const issueCursor = Math.min(Math.max(d.issue, 0), Math.max(notDone.length - 1, 0));
   const issueItem = notDone[issueCursor];
-  const firstBadNote = notDone.findIndex((i) => noteBlocker(d.notes[i.id]) !== null);
-  const unanswered = daily.filter((i) => d.answers[i.id] === undefined).length;
+  const firstBadNote = notDone.findIndex((i) => noteBlocker(noteOf(i)) !== null);
+  const unanswered = daily.filter((i) => answers[i.id] === undefined).length;
 
   const blocker = (s: StepKey): string | null => {
     if (s === "department") {
@@ -205,7 +213,7 @@ export function CleaningWizard({ data }: { data: CleaningWizardData }) {
       if (takenId) return `${DEPARTMENTS[d.department].label} ya está registrado ese día`;
     }
     if (s === "daily" && unanswered) return unanswered === 1 ? "Falta 1 actividad" : `Faltan ${unanswered} actividades`;
-    if (s === "issues" && firstBadNote !== -1) return `${notDone[firstBadNote].name}: ${noteBlocker(d.notes[notDone[firstBadNote].id])!.toLowerCase()}`;
+    if (s === "issues" && firstBadNote !== -1) return `${notDone[firstBadNote].name}: ${noteBlocker(noteOf(notDone[firstBadNote]))!.toLowerCase()}`;
     if (s === "who") {
       if (doneCount + notDone.length === 0) return "Marca al menos una actividad";
       if (doneCount > 0 && selected.size === 0) return "Elige quién limpió";
@@ -213,13 +221,13 @@ export function CleaningWizard({ data }: { data: CleaningWizardData }) {
     return null;
   };
   /** En «No realizado» solo bloquea la tarjeta que está en pantalla. */
-  const screenBlocker = step === "issues" && issueItem ? noteBlocker(d.notes[issueItem.id]) : blocker(step);
+  const screenBlocker = step === "issues" && issueItem ? noteBlocker(noteOf(issueItem)) : blocker(step);
 
   const isLast = step === "who";
   const next = () => {
-    if (screenBlocker) return void toast.error(screenBlocker);
+    if (screenBlocker) return step === "issues" ? setShowErrors(true) : void toast.error(screenBlocker);
     if (step === "issues") {
-      const after = notDone.findIndex((i, n) => n > issueCursor && noteBlocker(d.notes[i.id]) !== null);
+      const after = notDone.findIndex((i, n) => n > issueCursor && noteBlocker(noteOf(i)) !== null);
       const pending = after !== -1 ? after : firstBadNote;
       if (pending !== -1) return go("issues", pending);
     }
@@ -247,8 +255,8 @@ export function CleaningWizard({ data }: { data: CleaningWizardData }) {
         department,
         date: d.date,
         rows: [
-          ...daily.map((i) => ({ itemId: i.id, done: d.answers[i.id], ...(d.answers[i.id] ? EMPTY_NOTE : (d.notes[i.id] ?? EMPTY_NOTE)) })),
-          ...extras.map((i) => ({ itemId: i.id, done: true, ...EMPTY_NOTE })),
+          ...daily.map((i) => ({ itemId: i.id, name: i.name, frequency: i.frequency, done: answers[i.id], ...(answers[i.id] ? EMPTY_NOTE : (noteOf(i) ?? EMPTY_NOTE)) })),
+          ...extras.map((i) => ({ itemId: i.id, name: i.name, frequency: i.frequency, done: true, ...EMPTY_NOTE })),
         ],
         workerIds: doneCount > 0 ? [...selected] : [],
       });
@@ -440,9 +448,9 @@ export function CleaningWizard({ data }: { data: CleaningWizardData }) {
           <DailyStep
             department={d.department}
             items={daily}
-            answers={d.answers}
-            onAnswer={(id, done) => change((prev) => ({ answers: { ...prev.answers, [id]: done } }))}
-            onAll={() => change((prev) => ({ answers: { ...Object.fromEntries(daily.map((i) => [i.id, true])), ...prev.answers } }))}
+            answers={answers}
+            onAnswer={(id, done) => change((prev) => ({ answers: { ...prev.answers, [keyOf(id)]: done } }))}
+            onAll={() => change((prev) => ({ answers: { ...Object.fromEntries(daily.map((i) => [answerKey(i), true])), ...prev.answers } }))}
           />
         )}
 
@@ -452,8 +460,8 @@ export function CleaningWizard({ data }: { data: CleaningWizardData }) {
             date={d.date}
             today={data.today}
             items={periodic}
-            done={d.extras}
-            onToggle={(id) => change((prev) => ({ extras: { ...prev.extras, [id]: !prev.extras[id] } }))}
+            done={Object.fromEntries(extras.map((i) => [i.id, true]))}
+            onToggle={(id) => change((prev) => ({ extras: { ...prev.extras, [keyOf(id)]: !prev.extras[keyOf(id)] } }))}
           />
         )}
 
@@ -463,7 +471,7 @@ export function CleaningWizard({ data }: { data: CleaningWizardData }) {
               // Verde = explicada, gris = falta. Toca para ir.
               <ul className="flex flex-wrap gap-2" aria-label="Actividades sin realizar">
                 {notDone.map((i, n) => {
-                  const done = noteBlocker(d.notes[i.id]) === null;
+                  const done = noteBlocker(noteOf(i)) === null;
                   return (
                     <li key={i.id} className="min-w-0">
                       <button
@@ -492,8 +500,9 @@ export function CleaningWizard({ data }: { data: CleaningWizardData }) {
               key={issueItem.id}
               item={issueItem}
               areaName={findArea(d.department, issueItem.areaKey)?.name ?? ""}
-              note={d.notes[issueItem.id] ?? EMPTY_NOTE}
-              onChange={(patch) => change((prev) => ({ notes: { ...prev.notes, [issueItem.id]: { ...(prev.notes[issueItem.id] ?? EMPTY_NOTE), ...patch } } }))}
+              note={noteOf(issueItem) ?? EMPTY_NOTE}
+              showErrors={showErrors}
+              onChange={(patch) => change((prev) => ({ notes: { ...prev.notes, [answerKey(issueItem)]: { ...(prev.notes[answerKey(issueItem)] ?? EMPTY_NOTE), ...patch } } }))}
             />
           </div>
         )}
@@ -541,7 +550,7 @@ export function CleaningWizard({ data }: { data: CleaningWizardData }) {
                 <CircleCheckBig /> Guardar
               </Button>
             ) : (
-              <Button size="lg" variant="brand" onClick={next} disabled={!!screenBlocker} className="max-sm:px-4 sm:min-w-36">
+              <Button size="lg" variant="brand" onClick={next} disabled={!!screenBlocker && step !== "issues"} className="max-sm:px-4 sm:min-w-36">
                 Siguiente <ChevronRight />
               </Button>
             )}

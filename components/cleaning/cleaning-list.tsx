@@ -388,17 +388,17 @@ function MonthView({
                       </>
                     );
                     return (
-                      <th key={d} data-day={d} scope="col" className={cn("min-w-11 border-b border-line bg-canvas p-0 text-center", isSunday(d) && "text-ink-3", d === today && "bg-brand-50")}>
+                      <th key={d} data-day={d} scope="col" className={cn("border-b border-line bg-canvas px-1 py-0 text-center", isSunday(d) && "text-ink-3", d === today && "bg-brand-50")}>
                         {log ? (
                           <Link
                             href={`${base}/${log.id}`}
                             aria-label={`Ver registro del ${formatISODate(d, { day: "numeric", month: "long" })}`}
-                            className="pressable grid h-12 place-items-center content-center rounded-lg text-brand-700 hover:bg-brand-50"
+                            className="pressable grid h-12 min-w-11 place-items-center content-center rounded-lg text-brand-700 hover:bg-brand-50"
                           >
                             {label}
                           </Link>
                         ) : (
-                          <span className="grid h-12 place-items-center content-center text-ink-3">{label}</span>
+                          <span className="grid h-12 min-w-11 place-items-center content-center text-ink-3">{label}</span>
                         )}
                       </th>
                     );

@@ -239,13 +239,16 @@ export function NotDoneCard({
   item,
   areaName,
   note,
+  showErrors,
   onChange,
 }: {
   item: WizardItem;
   areaName: string;
   note: Note;
+  showErrors: boolean;
   onChange: (patch: Partial<Note>) => void;
 }) {
+  const { observation: noteError, correctiveAction: actionError } = showErrors ? noteErrors(note) : {};
   return (
     <div className="grid gap-4 rounded-2xl bg-red-50 p-4 ring-1 ring-red-200 sm:p-5">
       <p className="flex items-start gap-2.5 text-[17px] font-medium text-red-800">
@@ -262,7 +265,10 @@ export function NotDoneCard({
           maxLength={500}
           placeholder="Ej. faltó personal, no había jabón, el área estaba ocupada…"
           className="min-h-20"
+          aria-invalid={!!noteError}
+          aria-describedby={noteError ? "note-error" : undefined}
         />
+        {noteError && <FieldError id="note-error">{noteError}</FieldError>}
       </label>
       <div className="grid gap-1.5">
         <span className="text-[15px] font-medium text-ink">Acción correctiva (obligatorio)</span>
@@ -291,7 +297,10 @@ export function NotDoneCard({
           maxLength={500}
           placeholder="O escribe la acción tomada"
           aria-label={`Acción correctiva de ${item.name}`}
+          aria-invalid={!!actionError}
+          aria-describedby={actionError ? "action-error" : undefined}
         />
+        {actionError && <FieldError id="action-error">{actionError}</FieldError>}
       </div>
     </div>
   );
@@ -299,9 +308,23 @@ export function NotDoneCard({
 
 /** ¿Falta algo en la explicación de esta actividad? */
 export function noteBlocker(n: Note | undefined): string | null {
-  if (!n?.observation.trim()) return "Describe qué pasó";
-  if (!n.correctiveAction.trim()) return "Escribe la acción correctiva";
-  return null;
+  const e = noteErrors(n);
+  return e.observation ?? e.correctiveAction ?? null;
+}
+
+function noteErrors(n: Note | undefined): Partial<Note> {
+  return {
+    ...(n?.observation.trim() ? {} : { observation: "Describe qué pasó" }),
+    ...(n?.correctiveAction.trim() ? {} : { correctiveAction: "Escribe la acción correctiva" }),
+  };
+}
+
+function FieldError({ id, children }: { id: string; children: string }) {
+  return (
+    <span id={id} role="alert" className="flex items-center gap-1.5 text-[15px] font-medium text-red-700">
+      <TriangleAlert className="size-4 shrink-0" /> {children}
+    </span>
+  );
 }
 
 // ───────────────────────── Paso 5: quién limpió ─────────────────────────

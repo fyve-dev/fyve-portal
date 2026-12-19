@@ -36,7 +36,7 @@ test("nothing is overdue before the form or the activity existed", () => {
   assert.equal(c.periodStatus({ ...weekly, trackedSince: "2026-12-10" }, "2026-12-18", [], "2026-11-02").overdue, false);
 });
 
-const row = (itemId, done = true, patch = {}) => ({ itemId, done, observation: "", correctiveAction: "", ...patch });
+const row = (itemId, done = true, patch = {}) => ({ itemId, name: "Pisos", frequency: "DIARIO", done, observation: "", correctiveAction: "", ...patch });
 const input = (patch = {}) => ({ moduleId: "m", department: "FOOD_SERVICE", date: "2026-12-07", rows: [row("a")], workerIds: ["w"], ...patch });
 const messages = (r) => r.error.issues.map((i) => i.message);
 
@@ -60,11 +60,33 @@ test("not done needs what happened and corrective action", () => {
 
 test("detects that the list changed", () => {
   const items = [{ id: "a", name: "Pisos", frequency: "DIARIO" }, { id: "b", name: "Techos", frequency: "MENSUAL" }];
+  const monthly = (done = true) => row("b", done, { name: "Techos", frequency: "MENSUAL" });
   assert.equal(c.rowsMismatch(items, [row("a")]), null);
-  assert.equal(c.rowsMismatch(items, [row("a", false), row("b")]), null);
-  assert.match(c.rowsMismatch(items, [row("b")]), /Falta responder: Pisos/);
+  assert.equal(c.rowsMismatch(items, [row("a", false), monthly()]), null);
+  assert.match(c.rowsMismatch(items, [monthly()]), /Falta responder: Pisos/);
   assert.match(c.rowsMismatch(items, [row("a"), row("z")]), /ya no está/);
-  assert.match(c.rowsMismatch(items, [row("a"), row("b", false)]), /ya no es diaria/);
+  assert.match(c.rowsMismatch(items, [row("a"), monthly(false)]), /no es diaria/);
+  // Renamed or with another frequency since it was answered.
+  assert.match(c.rowsMismatch(items, [row("a", true, { name: "Paredes" })]), /Vuelve a confirmar: Pisos/);
+  assert.match(c.rowsMismatch(items, [row("a"), row("b", true, { name: "Techos", frequency: "SEMANAL" })]), /Vuelve a confirmar: Techos/);
+  assert.notEqual(c.answerKey(items[0]), c.answerKey({ ...items[0], name: "Paredes" }));
+});
+
+test("rebuilds the list as it was", () => {
+  const at = (d) => new Date(`2026-12-${d}T12:00:00Z`);
+  const item = { name: "Techos y lámparas", frequency: "SEMANAL", active: false, createdAt: at("02") };
+  const changes = [
+    { at: at("05"), before: { name: "Techos", frequency: "MENSUAL" } },
+    { at: at("15"), before: { active: false } },
+    { at: at("10"), before: { active: true } },
+    { at: at("20"), before: { active: true } },
+  ];
+  assert.equal(c.itemAt(item, changes, at("01")), null);
+  assert.deepEqual(c.itemAt(item, changes, at("03")), { name: "Techos", frequency: "MENSUAL", active: true });
+  assert.deepEqual(c.itemAt(item, changes, at("06")), { name: "Techos y lámparas", frequency: "SEMANAL", active: true });
+  assert.equal(c.itemAt(item, changes, at("12")), null);
+  assert.equal(c.itemAt(item, changes, at("16"))?.active, true);
+  assert.equal(c.itemAt(item, changes, at("21")), null);
 });
 
 test("initial list in the migration matches departments, areas and the paper", () => {
