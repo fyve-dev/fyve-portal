@@ -22,6 +22,19 @@ export const MODULES = [
   { number: "20", name: "Manejo de crisis (respuesta ante emergencias)" },
 ] as const;
 
+/** Carpetas dentro de un módulo. Solo organizan: los permisos siguen siendo por módulo. */
+export type ModuleSection = { key: string; slug: string; name: string; description: string };
+const MODULE_SECTIONS: Record<string, ModuleSection[]> = {
+  "04": [
+    { key: "4.1", slug: "poes", name: "POES", description: "Procedimientos de limpieza y desinfección." },
+    { key: "4.2", slug: "quimicos", name: "Químicos", description: "Entradas, salidas e inventario de sustancias químicas." },
+  ],
+};
+export const sectionsForModule = (moduleNumber: string) => MODULE_SECTIONS[moduleNumber] ?? [];
+export const findSection = (moduleNumber: string, key: string | null | undefined) => sectionsForModule(moduleNumber).find((s) => s.key === key);
+export const sectionLabel = (s: Pick<ModuleSection, "key" | "name">) => `${s.key} ${s.name}`;
+export const sectionHref = (moduleSlug: string, s: Pick<ModuleSection, "slug">) => `/m/${moduleSlug}/carpeta/${s.slug}`;
+
 /** Nombre visible del módulo, siempre con su número al frente. */
 export function moduleLabel(number: string, name: string) {
   return `${number}. ${name}`;

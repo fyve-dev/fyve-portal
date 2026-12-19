@@ -8,6 +8,7 @@ import { DocumentStatus, DocumentType } from "@prisma/client";
 import { audit } from "./audit";
 import { baseContentType, isAllowedContentType, isOwnBlobUrl } from "./blob";
 import { getModulePerms, requireUser } from "./dal";
+import { findSection } from "./modules";
 import { prisma } from "./prisma";
 
 export type ActionResult<T = undefined> = { ok: true; data?: T } | { ok: false; error: string };
@@ -62,7 +63,20 @@ const metaSchema = z.object({
     .transform((s) => s || null)
     .optional(),
   type: z.enum(DocumentType),
+  /** Carpeta del módulo ("4.2"); "" = sin carpeta. Si no se manda, no cambia. */
+  section: z
+    .string()
+    .max(8)
+    .transform((s) => s || null)
+    .optional(),
 });
+
+/** La carpeta debe existir en ese módulo. */
+async function checkSection(moduleId: string, section: string | null | undefined) {
+  if (!section) return;
+  const mod = await prisma.module.findUnique({ where: { id: moduleId }, select: { number: true } });
+  if (!mod || !findSection(mod.number, section)) throw new UserError("Esa carpeta no existe en este módulo.");
+}
 
 async function requireUploadPerm(moduleId: string) {
   const user = await requireUser();
@@ -90,6 +104,7 @@ export async function createDocument(input: z.input<typeof createSchema>): Promi
   const { moduleId, file: uploaded, ...meta } = parsed.data;
   try {
     const user = await requireUploadPerm(moduleId);
+    await checkSection(moduleId, meta.section);
     const file = await verifyUploadedFile(uploaded, moduleId);
     const doc = await prisma.$transaction(async (tx) => {
       const doc = await tx.document.create({
@@ -201,6 +216,7 @@ export async function updateDocument(input: z.input<typeof updateSchema>): Promi
     const doc = await prisma.document.findUnique({ where: { id: documentId } });
     if (!doc) return { ok: false, error: "Documento no encontrado" };
     const user = await requireUploadPerm(doc.moduleId);
+    await checkSection(doc.moduleId, data.section);
     await prisma.$transaction(async (tx) => {
       await tx.document.update({ where: { id: documentId }, data });
       await audit(
@@ -210,7 +226,7 @@ export async function updateDocument(input: z.input<typeof updateSchema>): Promi
           entity: "Document",
           entityId: documentId,
           summary: `Editó ${data.code ?? ""} ${data.title}`.trim(),
-          before: { code: doc.code, title: doc.title, description: doc.description, type: doc.type, status: doc.status },
+          before: { code: doc.code, title: doc.title, description: doc.description, type: doc.type, status: doc.status, section: doc.section },
           after: data,
         },
         tx,

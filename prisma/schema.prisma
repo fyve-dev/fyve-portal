@@ -47,6 +47,11 @@ model User {
   tempLogs         TempLog[]         @relation("TempLogRecordedBy")
   voidedTempLogs   TempLog[]         @relation("TempLogVoidedBy")
 
+  createdChemicals        Chemical[]         @relation("ChemicalCreatedBy")
+  createdUsageAreas       UsageArea[]        @relation("UsageAreaCreatedBy")
+  chemicalMovements       ChemicalMovement[] @relation("ChemicalMovementRecordedBy")
+  voidedChemicalMovements ChemicalMovement[] @relation("ChemicalMovementVoidedBy")
+
   @@map("user")
 }
 
@@ -154,6 +159,7 @@ enum DocumentStatus {
 model Document {
   id               String         @id @default(cuid())
   moduleId         String
+  section          String? // carpeta del módulo ("4.1", "4.2"); null = sin carpeta. Ver MODULE_SECTIONS.
   code             String? // PCAL-17, FCAL-03, FT-…
   title            String
   description      String?
@@ -344,7 +350,7 @@ model FolioCounter {
 
 // ───────────────────────── Registros: BPM (módulo 03) ─────────────────────────
 
-/// Personal operativo que se revisa en FCAL-02. No tienen cuenta en el portal.
+/// Personal operativo: se revisa en FCAL-02 y despacha químicos en FCAL-27. No tienen cuenta en el portal.
 /// Nunca se borra: "dar de baja" = active = false.
 model Worker {
   id          String   @id @default(cuid())
@@ -354,8 +360,9 @@ model Worker {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  createdBy User?             @relation("WorkerCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
-  rows      HygieneCheckRow[]
+  createdBy         User?              @relation("WorkerCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  rows              HygieneCheckRow[]
+  chemicalMovements ChemicalMovement[]
 
   @@index([active, name])
   @@map("worker")
@@ -452,4 +459,98 @@ model TempReading {
   @@unique([logId, unitKey])
   @@index([unitKey])
   @@map("temp_reading")
+}
+
+// ───────────────────────── Registros: químicos (módulo 04, carpeta 4.2) ─────────────────────────
+
+/// Unidad base en la que se guardan las cantidades de un químico.
+enum ChemicalMeasure {
+  ML
+  G
+}
+
+enum ChemicalMovementType {
+  ENTRADA
+  SALIDA
+  AJUSTE
+}
+
+/// Sustancia química autorizada (listado FCAL-25). Nunca se borra: "dar de baja" = active = false.
+model Chemical {
+  id               String          @id @default(cuid())
+  name             String
+  brand            String?
+  measure          ChemicalMeasure @default(ML)
+  intendedUse      String?
+  location         String?
+  physicalHazard   String?
+  healthHazard     String? // clasificación SGA ("1B", "CAT 3")
+  hazardCodes      String? // indicaciones de peligro ("H290, H314")
+  incompatibility  String?
+  hasDataSheet     Boolean         @default(false) // ficha técnica
+  dataSheetCurrent Boolean         @default(false)
+  hasSds           Boolean         @default(false) // hoja de datos de seguridad
+  sdsCurrent       Boolean         @default(false)
+  active           Boolean         @default(true)
+  createdById      String?
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+
+  createdBy User?              @relation("ChemicalCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  movements ChemicalMovement[]
+
+  @@index([active, name])
+  @@map("chemical")
+}
+
+/// Área donde se usan los químicos. Nunca se borra.
+model UsageArea {
+  id          String   @id @default(cuid())
+  name        String
+  active      Boolean  @default(true)
+  createdById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  createdBy User?              @relation("UsageAreaCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  movements ChemicalMovement[]
+
+  @@index([active, name])
+  @@map("usage_area")
+}
+
+/// FCAL-27 Bitácora de despacho de sustancias químicas: entradas, salidas y ajustes por conteo.
+/// El saldo no se guarda: se calcula con los movimientos vigentes (runningBalances en lib/chemicals.ts).
+/// Nunca se borra: se anula (voidedAt) con motivo.
+model ChemicalMovement {
+  id             String               @id @default(cuid())
+  formatCode     String               @default("FCAL-27")
+  folio          Int                  @unique
+  type           ChemicalMovementType
+  occurredAt     DateTime
+  chemicalId     String
+  chemicalName   String // copia al momento del registro
+  measure        ChemicalMeasure
+  quantity       Int // ml o g. En AJUSTE: lo contado físicamente.
+  systemQuantity Int? // solo AJUSTE: lo que decía el sistema
+  areaId         String? // solo SALIDA
+  areaName       String?
+  workerId       String? // quién lo hizo (no aplica en AJUSTE)
+  workerName     String?
+  observations   String?
+  recordedById   String
+  createdAt      DateTime             @default(now())
+  voidedAt       DateTime?
+  voidedById     String?
+  voidReason     String?
+
+  chemical   Chemical   @relation(fields: [chemicalId], references: [id], onDelete: Restrict)
+  area       UsageArea? @relation(fields: [areaId], references: [id], onDelete: Restrict)
+  worker     Worker?    @relation(fields: [workerId], references: [id], onDelete: Restrict)
+  recordedBy User       @relation("ChemicalMovementRecordedBy", fields: [recordedById], references: [id], onDelete: Restrict)
+  voidedBy   User?      @relation("ChemicalMovementVoidedBy", fields: [voidedById], references: [id], onDelete: SetNull)
+
+  @@index([chemicalId, occurredAt])
+  @@index([occurredAt])
+  @@map("chemical_movement")
 }

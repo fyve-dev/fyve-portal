@@ -54,7 +54,7 @@ export function WorkerNameDialog({
       onClose={onClose}
       dismissible={!saving}
       title={worker ? "Cambiar nombre" : "Agregar trabajador"}
-      description={worker ? undefined : "Aparecerá en la lista de revisión desde hoy."}
+      description={worker ? undefined : "Aparecerá en Buenas prácticas y en Despacho de químicos."}
     >
       <form
         onSubmit={(e) => {

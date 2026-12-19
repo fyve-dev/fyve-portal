@@ -8,6 +8,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { addDocumentVersion, updateDocument } from "@/lib/documents-actions";
 import { DOCUMENT_STATUSES, DOCUMENT_TYPES } from "@/lib/documents";
+import type { ModuleSection } from "@/lib/modules";
 import { formatBytes } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
@@ -15,6 +16,7 @@ import { Field, Input, Textarea } from "@/components/ui/field";
 import { SearchSelect } from "@/components/ui/search-select";
 import { SegmentedControl } from "@/components/ui/segmented";
 import { Dropzone } from "./dropzone";
+import { SectionPicker } from "./section-picker";
 import { uploadDocumentFile } from "./upload";
 
 export function NewVersionButton({
@@ -114,14 +116,16 @@ type EditableDoc = {
   description: string;
   type: DocumentType;
   status: DocumentStatus;
+  section: string;
 };
 
-export function EditDocumentButton({ doc }: { doc: EditableDoc }) {
+export function EditDocumentButton({ doc, sections = [] }: { doc: EditableDoc; sections?: ModuleSection[] }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const [type, setType] = useState<DocumentType>(doc.type);
   const [status, setStatus] = useState<DocumentStatus>(doc.status);
+  const [section, setSection] = useState(doc.section);
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -134,6 +138,7 @@ export function EditDocumentButton({ doc }: { doc: EditableDoc }) {
       description: String(f.get("description") ?? ""),
       type: f.get("type") as DocumentType,
       status: f.get("status") as DocumentStatus,
+      ...(sections.length ? { section } : {}),
     });
     setPending(false);
     if (!res.ok) return toast.error(res.error);
@@ -150,6 +155,7 @@ export function EditDocumentButton({ doc }: { doc: EditableDoc }) {
           // Al abrir parte siempre del documento guardado: lo cancelado antes no se arrastra.
           setType(doc.type);
           setStatus(doc.status);
+          setSection(doc.section);
           setOpen(true);
         }}
       >
@@ -165,6 +171,11 @@ export function EditDocumentButton({ doc }: { doc: EditableDoc }) {
               <Input id="title" name="title" defaultValue={doc.title} required />
             </Field>
           </div>
+          {sections.length > 0 && (
+            <Field label="Carpeta">
+              <SectionPicker sections={sections} value={section} onChange={setSection} disabled={pending} />
+            </Field>
+          )}
           <Field label="Tipo">
             <SearchSelect
               label="Tipo de documento"

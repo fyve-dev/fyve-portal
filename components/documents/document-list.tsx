@@ -32,7 +32,7 @@ const STATUS_OPTIONS: { value: StatusFilter; label: string }[] = [
   { value: "TODOS", label: "Todos" },
 ];
 
-export function DocumentList({ moduleSlug, rows, canUpload }: { moduleSlug: string; rows: DocRow[]; canUpload: boolean }) {
+export function DocumentList({ moduleSlug, rows, canUpload, emptyTitle = "Este módulo aún no tiene documentos" }: { moduleSlug: string; rows: DocRow[]; canUpload: boolean; emptyTitle?: string }) {
   const [query, setQuery] = useState("");
   const [type, setType] = useState<"" | DocumentType>("");
   // "Vigentes" incluye los que están en revisión: lo que hoy se usa en planta.
@@ -61,7 +61,7 @@ export function DocumentList({ moduleSlug, rows, canUpload }: { moduleSlug: stri
   if (rows.length === 0) {
     return (
       <Card>
-        <EmptyState icon={<FolderOpen />} title="Este módulo aún no tiene documentos">
+        <EmptyState icon={<FolderOpen />} title={emptyTitle}>
           {canUpload ? "Usa “Subir documentos” para cargar manuales, procedimientos y fichas." : null}
         </EmptyState>
       </Card>
@@ -70,7 +70,7 @@ export function DocumentList({ moduleSlug, rows, canUpload }: { moduleSlug: stri
 
   return (
     <Card className="overflow-hidden">
-      <div className="chrome grid gap-3 border-b border-line p-4 sm:p-5">
+      <div className="chrome grid grid-cols-1 gap-3 border-b border-line p-4 sm:p-5">
         <div className="relative">
           <Search className="pointer-events-none absolute top-1/2 left-3.5 size-5 -translate-y-1/2 text-ink-3" />
           <input
@@ -105,8 +105,7 @@ export function DocumentList({ moduleSlug, rows, canUpload }: { moduleSlug: stri
             value={status}
             onChange={setStatus}
             options={STATUS_OPTIONS}
-            fullWidth
-            className="sm:inline-flex sm:w-auto"
+            className="max-w-full max-sm:[&_button]:px-1 max-sm:[&_button]:text-[14px]"
           />
         </div>
         {typeCounts.length > 1 && (
