@@ -2,7 +2,7 @@
 
 import { ChevronLeft, ChevronRight, CircleCheckBig, ClipboardList, FileText, History, Info, TriangleAlert } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { toast } from "sonner";
 import { formatISODate, isRealISO } from "@/lib/entries";
 import { initials, longDate } from "@/lib/temperatures";
@@ -77,6 +77,11 @@ function clearStoredDraft(key: string) {
   }
 }
 
+/** Aviso de dato faltante junto a la etiqueta del campo (no mueve nada al aparecer). */
+function Missing({ children }: { children: ReactNode }) {
+  return <span className="ml-2 text-[13px] font-semibold text-amber-800">{children}</span>;
+}
+
 export function WaterWizard({ data }: { data: WaterWizardData }) {
   const router = useRouter();
   const storageKey = `fyve:fcal07:${data.userId}`;
@@ -84,6 +89,8 @@ export function WaterWizard({ data }: { data: WaterWizardData }) {
 
   const [d, setD] = useState<Draft>({ step: "reading", date: data.today, chlorine: null, ph: "", observation: "", correctiveAction: "" });
   const [touched, setTouched] = useState(false);
+  /** Intentó avanzar con algo pendiente: se señala junto a cada campo. */
+  const [attempted, setAttempted] = useState(false);
   const [saving, setSaving] = useState(false);
   const [draftDismissed, setDraftDismissed] = useState(false);
   const [result, setResult] = useState<(CreatedWaterCheck & { date: string; chlorine: number; ph: number }) | null>(null);
@@ -179,7 +186,10 @@ export function WaterWizard({ data }: { data: WaterWizardData }) {
   const savesHere = onDeviation || !deviates;
   /** Botón principal (barra inferior, tecla del teclado y Enter). */
   const advance = () => {
-    if (why) return void toast.error(why);
+    if (why) {
+      setAttempted(true);
+      return void toast.error(why);
+    }
     toast.dismiss();
     if (savesHere) void submit();
     else change(() => ({ step: "deviation" }));
@@ -313,7 +323,10 @@ export function WaterWizard({ data }: { data: WaterWizardData }) {
             )}
           </ul>
           <label className="grid gap-1.5">
-            <span className="text-[15px] font-medium text-ink">¿Qué pasó? (obligatorio)</span>
+            <span className="text-[15px] font-medium text-ink">
+              ¿Qué pasó? (obligatorio)
+              {!d.observation.trim() && d.correctiveAction.trim() && <Missing>Describe qué pasó</Missing>}
+            </span>
             <Textarea
               value={d.observation}
               onChange={(e) => change(() => ({ observation: e.target.value }))}
@@ -323,7 +336,10 @@ export function WaterWizard({ data }: { data: WaterWizardData }) {
             />
           </label>
           <div className="grid gap-1.5">
-            <span className="text-[15px] font-medium text-ink">Acción correctiva (obligatorio)</span>
+            <span className="text-[15px] font-medium text-ink">
+              Acción correctiva (obligatorio)
+              {!d.correctiveAction.trim() && d.observation.trim() && <Missing>Elige o escribe una</Missing>}
+            </span>
             <div className="flex flex-wrap gap-2">
               {CORRECTIVE_ACTIONS.map((a) => {
                 const on = d.correctiveAction === a;
@@ -397,6 +413,7 @@ export function WaterWizard({ data }: { data: WaterWizardData }) {
               <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 px-1">
                 <h2 id="cloro-label" className="text-[17px] font-semibold">
                   Cloro residual
+                  {d.chlorine === null && (attempted || d.ph) && <Missing>Elige uno</Missing>}
                 </h2>
                 <span className="text-[13px] text-ink-2">Rango: {formatRange(CHLORINE_LIMITS)} ppm</span>
               </div>
@@ -457,6 +474,9 @@ export function WaterWizard({ data }: { data: WaterWizardData }) {
                 <span className="mr-auto flex items-center gap-1.5 text-[15px] leading-tight font-semibold text-red-700">
                   <TriangleAlert className="size-5 shrink-0" /> {phBad ? "Fuera de rango" : `Revisa: de ${PH_MIN} a ${PH_MAX}`}
                 </span>
+              )}
+              {ph === "pending" && (attempted || d.chlorine !== null) && (
+                <span className="mr-auto text-[15px] font-semibold text-amber-800">{d.ph ? "Termina de escribirlo" : "Falta el pH"}</span>
               )}
               {ph === "ok" && (
                 <span className="mr-auto flex items-center gap-1.5 text-[15px] font-semibold text-brand-700">

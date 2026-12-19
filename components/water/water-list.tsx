@@ -240,6 +240,13 @@ function MonthView({
   // Rango guardado en el registro más reciente del mes: la hoja de un mes pasado no cambia.
   const chlorine = rows[0]?.chlorineRange ?? CHLORINE_LIMITS;
   const ph = rows[0]?.phRange ?? PH_LIMITS;
+  // Si el rango cambió a mitad de mes se muestran todos: cada valor se juzgó con el de su día.
+  const ranges = (latest: Range, all: Range[]) => {
+    const others = [...new Set(all.map(formatRange))].filter((x) => x !== formatRange(latest));
+    return { latest: formatRange(latest), others };
+  };
+  const chlorineRanges = ranges(chlorine, rows.map((x) => x.chlorineRange));
+  const phRanges = ranges(ph, rows.map((x) => x.phRange));
 
   return (
     <>
@@ -279,11 +286,18 @@ function MonthView({
           <span className="size-3 rounded-full bg-red-600" /> Fuera de rango
         </Legend>
         <span>
-          Cloro {formatRange(chlorine)} ppm · pH {formatRange(ph)}
+          Cloro {chlorineRanges.latest} ppm
+          <OtherRanges values={chlorineRanges.others} /> · pH {phRanges.latest}
+          <OtherRanges values={phRanges.others} />
         </span>
       </p>
     </>
   );
+}
+
+function OtherRanges({ values }: { values: string[] }) {
+  if (values.length === 0) return null;
+  return <span className="font-semibold text-amber-700"> (en el mes también {values.join(", ")})</span>;
 }
 
 function SheetBlock({
@@ -311,7 +325,7 @@ function SheetBlock({
   const dayLabel = (r: WaterRow) => formatISODate(r.date, { day: "numeric", month: "short" });
 
   return (
-    <Card className="min-w-0 p-3 sm:p-4">
+    <Card className="min-w-0 p-4 sm:p-5">
       <div ref={scroller} className="relative overflow-x-auto">
         <table className="w-full table-fixed border-collapse text-center text-[15px] tabular-nums">
           <thead>
@@ -324,7 +338,7 @@ function SheetBlock({
                   key={d}
                   scope="col"
                   data-today={d === today ? "" : undefined}
-                  className={cn("h-9 w-[2.875rem] text-[13px] font-semibold", d > today ? "text-ink-3/60" : "text-ink-2")}
+                  className={cn("h-9 w-[3.3125rem] text-[13px] font-semibold", d > today ? "text-ink-3/60" : "text-ink-2")}
                 >
                   <span className={cn(d === today && "inline-grid size-7 place-items-center rounded-full bg-ink text-white")}>{Number(d.slice(8))}</span>
                 </th>
@@ -333,16 +347,16 @@ function SheetBlock({
           </thead>
           <tbody>
             {CHLORINE_LEVELS.map((level) => {
-              const out = !inRange(chlorine, level);
               return (
-                <tr key={level} className={cn("border-t border-line", out && "bg-ink/[0.045]")}>
+                <tr key={level} className="border-t border-line">
                   <th scope="row" className={rowHead}>
                     {level} <span className="text-[13px] font-normal text-ink-3">ppm</span>
                   </th>
                   {days.map((d) => {
                     const r = byDay.get(d);
                     return (
-                      <td key={d} className="h-11 border-l border-line p-0">
+                      // Sombreado = fuera del rango con el que se juzgó ese día.
+                      <td key={d} className={cn("h-13 border-l border-line p-1", !inRange(r?.chlorineRange ?? chlorine, level) && "bg-ink/[0.045]")}>
                         {r?.chlorinePpm === level && (
                           <Link
                             href={`${base}/${r.id}`}
@@ -367,12 +381,12 @@ function SheetBlock({
               {days.map((d) => {
                 const r = byDay.get(d);
                 return (
-                  <td key={d} className="h-11 border-l border-line p-0">
+                  <td key={d} className="h-13 border-l border-line p-1">
                     {r && (
                       <Link
                         href={`${base}/${r.id}`}
                         aria-label={`${dayLabel(r)}: pH ${r.ph}${r.phOk ? "" : ", fuera de rango"}`}
-                        className={cn("pressable grid h-11 place-items-center text-[15px] font-semibold", r.phOk ? "text-brand-800" : "bg-red-600 text-white")}
+                        className={cn("pressable grid h-11 place-items-center rounded-lg text-[15px] font-semibold", r.phOk ? "text-brand-800" : "bg-red-600 text-white")}
                       >
                         {r.ph}
                       </Link>
