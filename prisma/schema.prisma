@@ -56,6 +56,9 @@ model User {
   createdCleaningItems    CleaningItem[]     @relation("CleaningItemCreatedBy")
   cleaningLogs            CleaningLog[]      @relation("CleaningLogRecordedBy")
   voidedCleaningLogs      CleaningLog[]      @relation("CleaningLogVoidedBy")
+  createdEquipmentItems   EquipmentItem[]    @relation("EquipmentItemCreatedBy")
+  equipmentLogs           EquipmentLog[]     @relation("EquipmentLogRecordedBy")
+  voidedEquipmentLogs     EquipmentLog[]     @relation("EquipmentLogVoidedBy")
 
   @@map("user")
 }
@@ -365,7 +368,7 @@ model Worker {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  createdBy         User?              @relation("WorkerCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdBy         User?               @relation("WorkerCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   rows              HygieneCheckRow[]
   chemicalMovements ChemicalMovement[]
   cleaningLogs      CleaningLogWorker[]
@@ -695,4 +698,66 @@ model CleaningLogWorker {
   @@unique([logId, workerId])
   @@index([workerId])
   @@map("cleaning_log_worker")
+}
+
+/// Equipos de la inspección FMTTO-03 (módulo 15). Solo un admin cambia la lista; "quitar" = active=false.
+model EquipmentItem {
+  id           String            @id @default(cuid())
+  name         String
+  frequency    CleaningFrequency // las mismas cuatro frecuencias que limpieza
+  position     Int
+  active       Boolean           @default(true)
+  trackedSince DateTime          @db.Date // desde cuándo se exige con esta frecuencia (alta, reactivación o cambio)
+  createdById  String?
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @default(now()) @updatedAt
+
+  createdBy User?             @relation("EquipmentItemCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  rows      EquipmentLogRow[]
+
+  @@index([active, position])
+  @@map("equipment_item")
+}
+
+/// FMTTO-03 Inspección diaria a equipos: un registro vigente por día.
+/// Nunca se borra: se anula (voidedAt) con motivo.
+model EquipmentLog {
+  id           String    @id @default(cuid())
+  formatCode   String    @default("FMTTO-03")
+  folio        Int       @unique
+  date         DateTime  @db.Date
+  conforming   Boolean // todo lo revisado funciona bien
+  recordedById String
+  createdAt    DateTime  @default(now())
+  voidedAt     DateTime?
+  voidedById   String?
+  voidReason   String?
+
+  recordedBy User              @relation("EquipmentLogRecordedBy", fields: [recordedById], references: [id], onDelete: Restrict)
+  voidedBy   User?             @relation("EquipmentLogVoidedBy", fields: [voidedById], references: [id], onDelete: SetNull)
+  rows       EquipmentLogRow[]
+
+  @@index([date])
+  @@map("equipment_log")
+}
+
+/// Un equipo revisado en el registro del día. Lo diario siempre tiene fila; lo demás, solo cuando se revisó.
+/// Nombre y frecuencia se copian al momento del registro.
+model EquipmentLogRow {
+  id               String            @id @default(cuid())
+  logId            String
+  itemId           String
+  itemName         String
+  frequency        CleaningFrequency
+  position         Int // orden en el registro
+  ok               Boolean // funciona bien
+  observation      String?
+  correctiveAction String?
+
+  log  EquipmentLog  @relation(fields: [logId], references: [id], onDelete: Cascade)
+  item EquipmentItem @relation(fields: [itemId], references: [id], onDelete: Restrict)
+
+  @@unique([logId, itemId])
+  @@index([itemId])
+  @@map("equipment_log_row")
 }

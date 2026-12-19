@@ -21,7 +21,8 @@
     "test:temperatures": "node --test tests/temperatures.test.mjs",
     "test:water": "node --test tests/water.test.mjs",
     "test:chemicals": "node --test tests/chemicals.test.mjs",
-    "test:cleaning": "node --test tests/cleaning.test.mjs"
+    "test:cleaning": "node --test tests/cleaning.test.mjs",
+    "test:equipment": "node --test tests/equipment.test.mjs"
   },
   "dependencies": {
     "@prisma/client": "^6.19.3",

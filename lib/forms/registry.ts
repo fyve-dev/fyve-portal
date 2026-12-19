@@ -1,4 +1,4 @@
-import { Droplets, FlaskConical, PackagePlus, SprayCan, Thermometer, UserCheck, type LucideIcon } from "lucide-react";
+import { Droplets, FlaskConical, PackagePlus, SprayCan, Thermometer, UserCheck, Wrench, type LucideIcon } from "lucide-react";
 
 /**
  * Registros (formatos digitales) por módulo. Cada formulario vive en código bajo
@@ -80,6 +80,17 @@ export const FORMS: Record<string, FormDef[]> = {
       description: "Limpieza y sanitización de Venta general, Food Service y Administración.",
       newLabel: "Nuevo checklist",
       icon: SprayCan,
+    },
+  ],
+  "15": [
+    {
+      slug: "inspeccion-equipos",
+      title: "Inspección diaria a equipos",
+      shortTitle: "Inspección de equipos",
+      codes: ["FMTTO-03"],
+      description: "Checklist de equipos: si funcionan bien, o qué falla tienen y qué se hizo.",
+      newLabel: "Nueva inspección",
+      icon: Wrench,
     },
   ],
 };

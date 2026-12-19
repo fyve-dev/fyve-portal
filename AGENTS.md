@@ -87,7 +87,14 @@ Employees use the portal mostly **on an iPad** (portrait and landscape, touch, o
   - Anything out of range requires one observation + corrective action for the whole check.
   - **One active record per day**: `pg_advisory_xact_lock` + lookup. Single folio sequence `FCAL-07`. Backdating up to 31 days.
   - Wizard: one screen (6 buttons + `NumericKeypad`) that saves directly when in range; a second step only to explain a deviation. List has a "Mes" view that rebuilds the paper sheet (1–16 / 17–31, levels × days, pH, initials).
-- Still to do for forms: drawn signatures (signature_pad → Blob), print view, Excel export. Priorities from the client's PDF: "+" = FCAL-03, FCAL-02, FCAL-01, FCAL-14/15/16 (done); "++" = FCAL-27 (done), FCAL-05 (done), FCAL-07 (done), FMTTO-03; "+++" = the rest.
+- **FMTTO-03 Inspección diaria a equipos** (module 15, slug `inspeccion-equipos`): daily yes/no check that each piece of equipment works. Rules in `lib/equipment.ts`, reads in `lib/equipment-data.ts`, actions in `lib/equipment-actions.ts`, UI in `components/equipment/*`.
+  - Sí = checked and works; No = checked and has a fault, which requires what happened + corrective action (client confirmed). The inspector is the logged-in user (`recordedBy`).
+  - No areas. The list (`EquipmentItem`: name + frequency) is edited by **admins only** at `/inspeccion-equipos/equipos`; "quitar" = `active=false`. The migration inserts the initial list from the Excel.
+  - Frequencies, periods and the past-list rebuild (`itemAt`) are shared with cleaning in `lib/frequency.ts`; the "qué pasó + acción" card is `components/ui/issue-note.tsx`. Same rules as cleaning for `lockItems` time, `before` in the audit rows, `stale` and `answerKey`.
+  - Daily items must all be answered. Non-daily ones are optional and may be Sí or No; both count as reviewed, but a fault is offered again until a later Sí in the same period (`reviewStatus`).
+  - **One active record per day**, single folio sequence `FMTTO-03`, backdating up to 31 days, Sundays never count as missing. Cumplimiento = working ÷ reviewed that day.
+  - Wizard: one screen that saves directly when everything works; a second step only to explain faults. List has a "Mes" view that rebuilds the paper sheet.
+- Still to do for forms: drawn signatures (signature_pad → Blob), print view, Excel export. Priorities from the client's PDF: "+" = FCAL-03, FCAL-02, FCAL-01, FCAL-14/15/16 (done); "++" = FCAL-27 (done), FCAL-05 (done), FCAL-07 (done), FMTTO-03 (done); "+++" = the rest.
 
 ## Useful commands
 - `npm run dev` · `npm run lint` · `npx tsc --noEmit`

@@ -10,14 +10,13 @@ import { ui } from "@/components/entries/entry-steps";
 import { Badge } from "@/components/ui/card";
 import { CheckRow } from "@/components/ui/check-row";
 import { DatePicker } from "@/components/ui/date-picker";
-import { Input, Textarea } from "@/components/ui/field";
+import { IssueNoteCard, type Note } from "@/components/ui/issue-note";
 import { SearchBar } from "@/components/ui/search-bar";
 import { DepartmentIcon } from "./department-icon";
 
 export type WizardItem = { id: string; areaKey: string; name: string; frequency: FrequencyKey; trackedSince: string };
 export type PendingItem = WizardItem & { status: PeriodStatus };
 export type WizardWorker = { id: string; name: string };
-export type Note = { observation: string; correctiveAction: string };
 
 // ───────────────────────── Paso 1: departamento ─────────────────────────
 
@@ -248,82 +247,17 @@ export function NotDoneCard({
   showErrors: boolean;
   onChange: (patch: Partial<Note>) => void;
 }) {
-  const { observation: noteError, correctiveAction: actionError } = showErrors ? noteErrors(note) : {};
   return (
-    <div className="grid gap-4 rounded-2xl bg-red-50 p-4 ring-1 ring-red-200 sm:p-5">
-      <p className="flex items-start gap-2.5 text-[17px] font-medium text-red-800">
-        <TriangleAlert className="mt-0.5 size-5 shrink-0" />
-        <span>
-          <strong>{item.name}</strong> ({areaName}): no se realizó.
-        </span>
-      </p>
-      <label className="grid gap-1.5">
-        <span className="text-[15px] font-medium text-ink">¿Qué pasó? (obligatorio)</span>
-        <Textarea
-          value={note.observation}
-          onChange={(e) => onChange({ observation: e.target.value })}
-          maxLength={500}
-          placeholder="Ej. faltó personal, no había jabón, el área estaba ocupada…"
-          className="min-h-20"
-          aria-invalid={!!noteError}
-          aria-describedby={noteError ? "note-error" : undefined}
-        />
-        {noteError && <FieldError id="note-error">{noteError}</FieldError>}
-      </label>
-      <div className="grid gap-1.5">
-        <span className="text-[15px] font-medium text-ink">Acción correctiva (obligatorio)</span>
-        <div className="flex flex-wrap gap-2">
-          {CORRECTIVE_ACTIONS.map((a) => {
-            const on = note.correctiveAction === a;
-            return (
-              <button
-                key={a}
-                type="button"
-                aria-pressed={on}
-                onClick={() => onChange({ correctiveAction: on ? "" : a })}
-                className={cn(
-                  "pressable min-h-11 rounded-full px-3.5 text-[15px] font-medium",
-                  on ? "bg-ink text-white" : "bg-surface text-ink ring-1 ring-line ring-inset hover:bg-canvas",
-                )}
-              >
-                {a}
-              </button>
-            );
-          })}
-        </div>
-        <Input
-          value={note.correctiveAction}
-          onChange={(e) => onChange({ correctiveAction: e.target.value })}
-          maxLength={500}
-          placeholder="O escribe la acción tomada"
-          aria-label={`Acción correctiva de ${item.name}`}
-          aria-invalid={!!actionError}
-          aria-describedby={actionError ? "action-error" : undefined}
-        />
-        {actionError && <FieldError id="action-error">{actionError}</FieldError>}
-      </div>
-    </div>
-  );
-}
-
-/** ¿Falta algo en la explicación de esta actividad? */
-export function noteBlocker(n: Note | undefined): string | null {
-  const e = noteErrors(n);
-  return e.observation ?? e.correctiveAction ?? null;
-}
-
-function noteErrors(n: Note | undefined): Partial<Note> {
-  return {
-    ...(n?.observation.trim() ? {} : { observation: "Describe qué pasó" }),
-    ...(n?.correctiveAction.trim() ? {} : { correctiveAction: "Escribe la acción correctiva" }),
-  };
-}
-
-function FieldError({ id, children }: { id: string; children: string }) {
-  return (
-    <span id={id} role="alert" className="flex items-center gap-1.5 text-[15px] font-medium text-red-700">
-      <TriangleAlert className="size-4 shrink-0" /> {children}
-    </span>
+    <IssueNoteCard
+      subject={item.name}
+      note={note}
+      showErrors={showErrors}
+      actions={CORRECTIVE_ACTIONS}
+      placeholder="Ej. faltó personal, no había jabón, el área estaba ocupada…"
+      onChange={onChange}
+    >
+      <strong>{item.name}</strong> ({areaName}): no se realizó.
+    </IssueNoteCard>
   );
 }
 
