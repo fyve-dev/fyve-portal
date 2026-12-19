@@ -51,6 +51,9 @@ model User {
   createdUsageAreas       UsageArea[]        @relation("UsageAreaCreatedBy")
   chemicalMovements       ChemicalMovement[] @relation("ChemicalMovementRecordedBy")
   voidedChemicalMovements ChemicalMovement[] @relation("ChemicalMovementVoidedBy")
+  createdCleaningItems    CleaningItem[]     @relation("CleaningItemCreatedBy")
+  cleaningLogs            CleaningLog[]      @relation("CleaningLogRecordedBy")
+  voidedCleaningLogs      CleaningLog[]      @relation("CleaningLogVoidedBy")
 
   @@map("user")
 }
@@ -350,7 +353,7 @@ model FolioCounter {
 
 // ───────────────────────── Registros: BPM (módulo 03) ─────────────────────────
 
-/// Personal operativo: se revisa en FCAL-02 y despacha químicos en FCAL-27. No tienen cuenta en el portal.
+/// Personal operativo: se revisa en FCAL-02, despacha químicos en FCAL-27 y limpia en FCAL-14/15/16. No tienen cuenta en el portal.
 /// Nunca se borra: "dar de baja" = active = false.
 model Worker {
   id          String   @id @default(cuid())
@@ -363,6 +366,7 @@ model Worker {
   createdBy         User?              @relation("WorkerCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   rows              HygieneCheckRow[]
   chemicalMovements ChemicalMovement[]
+  cleaningLogs      CleaningLogWorker[]
 
   @@index([active, name])
   @@map("worker")
@@ -553,4 +557,106 @@ model ChemicalMovement {
   @@index([chemicalId, occurredAt])
   @@index([occurredAt])
   @@map("chemical_movement")
+}
+
+// ───────────────────────── Registros: limpieza (módulo 06) ─────────────────────────
+
+/// VENTA_GENERAL = FCAL-14 (piso) · FOOD_SERVICE = FCAL-15 (sótano) · ADMINISTRACION = FCAL-16
+enum CleaningDepartment {
+  VENTA_GENERAL
+  FOOD_SERVICE
+  ADMINISTRACION
+}
+
+enum CleaningFrequency {
+  DIARIO
+  SEMANAL
+  QUINCENAL
+  MENSUAL
+}
+
+/// Actividad de limpieza de un área. Departamentos y áreas son fijos (DEPARTMENTS en lib/cleaning.ts).
+/// Nunca se borra: "dar de baja" = active = false.
+model CleaningItem {
+  id           String             @id @default(cuid())
+  department   CleaningDepartment
+  areaKey      String
+  name         String
+  frequency    CleaningFrequency
+  position     Int // orden dentro del área
+  active       Boolean            @default(true)
+  trackedSince DateTime           @db.Date // desde cuándo se exige con esta frecuencia (alta, reactivación o cambio)
+  createdById  String?
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @default(now()) @updatedAt
+
+  createdBy User?            @relation("CleaningItemCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  rows      CleaningLogRow[]
+
+  @@index([department, areaKey, active])
+  @@map("cleaning_item")
+}
+
+/// FCAL-14/15/16 Checklist de limpieza y sanitización: un registro por departamento y día.
+/// Nunca se borra: se anula (voidedAt) con motivo.
+model CleaningLog {
+  id           String             @id @default(cuid())
+  formatCode   String // "FCAL-14" | "FCAL-15" | "FCAL-16"
+  folio        Int
+  department   CleaningDepartment
+  date         DateTime           @db.Date
+  conforming   Boolean // todo lo diario se realizó
+  recordedById String
+  createdAt    DateTime           @default(now())
+  voidedAt     DateTime?
+  voidedById   String?
+  voidReason   String?
+
+  recordedBy User                @relation("CleaningLogRecordedBy", fields: [recordedById], references: [id], onDelete: Restrict)
+  voidedBy   User?               @relation("CleaningLogVoidedBy", fields: [voidedById], references: [id], onDelete: SetNull)
+  rows       CleaningLogRow[]
+  workers    CleaningLogWorker[]
+
+  @@unique([formatCode, folio])
+  @@index([department, date])
+  @@index([date])
+  @@map("cleaning_log")
+}
+
+/// Una actividad en el registro del día. Lo diario siempre tiene fila; lo demás, solo cuando se hizo.
+/// Área, nombre y frecuencia se copian al momento del registro.
+model CleaningLogRow {
+  id               String            @id @default(cuid())
+  logId            String
+  itemId           String
+  areaKey          String
+  areaName         String
+  itemName         String
+  frequency        CleaningFrequency
+  position         Int // orden en el registro
+  done             Boolean
+  observation      String?
+  correctiveAction String?
+
+  log  CleaningLog  @relation(fields: [logId], references: [id], onDelete: Cascade)
+  item CleaningItem @relation(fields: [itemId], references: [id], onDelete: Restrict)
+
+  @@unique([logId, itemId])
+  @@index([itemId, done])
+  @@map("cleaning_log_row")
+}
+
+/// Quién limpió (uno o varios por registro).
+model CleaningLogWorker {
+  id         String @id @default(cuid())
+  logId      String
+  workerId   String
+  workerName String // copia al momento del registro
+
+  log    CleaningLog @relation(fields: [logId], references: [id], onDelete: Cascade)
+  worker Worker      @relation(fields: [workerId], references: [id], onDelete: Restrict)
+
+  @@unique([logId, workerId])
+  @@index([workerId])
+  @@map("cleaning_log_worker")
 }
