@@ -35,7 +35,7 @@ export default async function NewMovementPage({ params }: PageProps<"/m/[module]
         userName: user.name,
         today: todayISO(),
         minDate: minMovementDate(),
-        chemicals: chemicals.map((c) => ({ ...c, balance: balances.current.get(c.id) ?? 0 })),
+        chemicals: chemicals.map((c) => ({ ...c, balance: balances.current.get(c.id) ?? 0, peak: balances.peak.get(c.id) ?? 0 })),
         workers,
         areas,
       }}

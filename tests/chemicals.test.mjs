@@ -47,6 +47,26 @@ test("available stock looks at that moment and everything after it", () => {
   assert.equal(c.availableAt([mv("ENTRADA", 1000, "08:00"), mv("AJUSTE", 50, "10:00")], mv("SALIDA", 1, "09:00")), 1000);
 });
 
+test("a past exit is possible when only a later count emptied the stock", () => {
+  const since = at("00:00");
+  const list = [mv("ENTRADA", 1000, "08:00"), mv("SALIDA", 300, "09:00"), mv("AJUSTE", 0, "10:00")];
+  assert.equal(c.runningBalances(list).balance, 0);
+  assert.equal(c.peakAvailable(list, since), 700);
+  assert.equal(c.peakAvailable(list, at("09:30")), 700); // still open between the exit and the count
+  assert.equal(c.peakAvailable(list, at("10:30")), 0); // the count is older than the allowed window
+  // without counts the past never allows more than today
+  assert.equal(c.peakAvailable([mv("ENTRADA", 1000, "08:00"), mv("SALIDA", 900, "10:00")], since), 100);
+  assert.equal(c.peakAvailable([], since), 0);
+});
+
+test("the server clock orders current movements around a count", () => {
+  const now = new Date(at("10:00").getTime() + 30_000);
+  const ahead = { date: "2026-12-01", time: "10:04" }; // an iPad four minutes ahead
+  assert.deepEqual(c.resolveOccurredAt({ when: "now", ...ahead }, now), at("10:00"));
+  assert.deepEqual(c.resolveOccurredAt({ when: "other", ...ahead }, now), at("10:00"));
+  assert.deepEqual(c.resolveOccurredAt({ when: "other", date: "2026-12-01", time: "08:15" }, now), at("08:15"));
+});
+
 test("voiding an entry that was already used leaves a negative balance", () => {
   const entry = mv("ENTRADA", 1000, "08:00");
   const list = [entry, mv("SALIDA", 400, "09:00"), mv("ENTRADA", 1000, "10:00")];
@@ -73,10 +93,12 @@ test("Monterrey time round-trips and day ranges cover the local day", () => {
   assert.equal(c.timeOf(c.localToDate("2026-12-08", "00:05")), "00:05");
   const r = c.dayRange("2026-12-08", "2026-12-08");
   assert.ok(d >= r.gte && d < r.lt);
+  assert.deepEqual(Object.keys(c.dayRange("2026-12-08", "")), ["gte"]); // open end
+  assert.deepEqual(Object.keys(c.dayRange("", "2026-12-08")), ["lt"]);
 });
 
 const now = new Date();
-const base = { moduleId: "m", type: "SALIDA", chemicalId: "c", quantity: 100, workerId: "w", areaId: "a", date: c.dayOf(now), time: c.timeOf(now), observations: " " };
+const base = { moduleId: "m", type: "SALIDA", chemicalId: "c", quantity: 100, workerId: "w", areaId: "a", when: "other", date: c.dayOf(now), time: c.timeOf(now), observations: " " };
 const firstError = (patch) => c.movementSchema.safeParse({ ...base, ...patch }).error?.issues[0].message;
 
 test("movement validation", () => {
@@ -89,6 +111,8 @@ test("movement validation", () => {
   assert.ok(firstError({ quantity: 10_000_001 }));
   assert.equal(firstError({ type: "AJUSTE" }), "Elige entrada o salida");
   assert.equal(firstError({ time: "25:00" }), "Hora inválida");
+  assert.equal(firstError({ date: "2026-02-31" }), "Fecha inválida");
+  assert.equal(firstError({ when: "now", date: "", time: "" }), undefined);
   const tomorrow = new Date(now.getTime() + 86_400_000);
   assert.equal(firstError({ date: c.dayOf(tomorrow) }), "La fecha y hora no pueden ser futuras");
   assert.match(firstError({ date: c.dayOf(new Date(now.getTime() - 40 * 86_400_000)) }), /últimos 31 días/);

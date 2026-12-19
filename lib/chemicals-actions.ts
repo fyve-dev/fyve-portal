@@ -11,14 +11,19 @@ import {
   CHEM_SLUG,
   chemicalKey,
   chemicalSchema,
+  dayOf,
   formatAmount,
   formatChemFolio,
-  localToDate,
+  MOVEMENT_FIELDS,
   MOVEMENT_TYPES,
   movementSchema,
+  resolveOccurredAt,
   runningBalances,
+  startOfMinute,
+  timeOf,
   type BalanceMovement,
   type ChemicalInput,
+  type MovementField,
   type MovementInput,
 } from "./chemicals";
 import { getModulePerms, requireUser, type CurrentUser } from "./dal";
@@ -63,10 +68,24 @@ async function nextFolio(tx: Tx) {
 }
 
 export type CreatedMovement = { id: string; folio: number; balance: number };
+/** Si el error es de un campo, el asistente lo muestra junto a él. */
+export type CreateMovementResult = { ok: true; data: CreatedMovement } | { ok: false; error: string; field?: MovementField };
 
-export async function createMovement(input: MovementInput): Promise<ActionResult<CreatedMovement>> {
+class FieldError extends UserError {
+  constructor(
+    readonly field: MovementField,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+export async function createMovement(input: MovementInput): Promise<CreateMovementResult> {
   const parsed = movementSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, error: firstIssue(parsed.error) };
+  if (!parsed.success) {
+    const path = parsed.error.issues[0]?.path[0];
+    return { ok: false, error: firstIssue(parsed.error), field: MOVEMENT_FIELDS.find((f) => f === path) };
+  }
   const d = parsed.data;
   try {
     const user = await requireUser();
@@ -80,30 +99,34 @@ export async function createMovement(input: MovementInput): Promise<ActionResult
         tx.worker.findUnique({ where: { id: d.workerId } }),
         isExit ? tx.usageArea.findUnique({ where: { id: d.areaId } }) : null,
       ]);
-      if (!chemical?.active) throw new UserError("El químico ya no está disponible. Elige otro.");
-      if (!worker?.active) throw new UserError("El trabajador ya fue dado de baja. Elige otro.");
-      if (isExit && !area?.active) throw new UserError("El área ya no está disponible. Elige otra.");
+      if (!chemical?.active) throw new FieldError("chemicalId", "El químico ya no está disponible. Elige otro.");
+      if (!worker?.active) throw new FieldError("workerId", "El trabajador ya fue dado de baja. Elige otro.");
+      if (isExit && !area?.active) throw new FieldError("areaId", "El área ya no está disponible. Elige otra.");
 
       const movements = await loadMovements(tx, chemical.id);
+      const now = new Date(); // ya con el candado: el orden de captura es el real
       const candidate: BalanceMovement = {
         id: "new",
         type: d.type,
         quantity: d.quantity,
-        occurredAt: localToDate(d.date, d.time),
-        createdAt: new Date(),
+        occurredAt: resolveOccurredAt(d, now),
+        createdAt: now,
       };
       if (isExit) {
         const available = availableAt(movements, candidate);
         if (d.quantity > available) {
-          const current = runningBalances(movements).balance;
-          throw new UserError(
-            available === 0 && current <= 0
-              ? `No queda ${chemical.name} en el inventario. Registra primero la entrada.`
-              : available === 0
+          const left = formatAmount(available, chemical.measure);
+          // Con fecha elegida, el límite es el de ese momento: puede no tener que ver con lo que hay hoy.
+          if (d.when === "other" && movements.length > 0)
+            throw new FieldError(
+              "date",
+              available === 0
                 ? `En esa fecha y hora no había ${chemical.name} disponible. Revisa la fecha o registra antes la entrada.`
-              : available < current
-                ? `Con esa fecha y hora solo se pueden sacar ${formatAmount(available, chemical.measure)} de ${chemical.name}.`
-                : `Solo quedan ${formatAmount(available, chemical.measure)} de ${chemical.name}.`,
+                : `Con esa fecha y hora solo se pueden sacar ${left} de ${chemical.name}.`,
+            );
+          throw new FieldError(
+            "quantity",
+            available === 0 ? `No queda ${chemical.name} en el inventario. Registra primero la entrada.` : `Solo quedan ${left} de ${chemical.name}.`,
           );
         }
       }
@@ -139,8 +162,8 @@ export async function createMovement(input: MovementInput): Promise<ActionResult
           after: {
             folio,
             type: d.type,
-            date: d.date,
-            time: d.time,
+            date: dayOf(candidate.occurredAt),
+            time: timeOf(candidate.occurredAt),
             chemical: chemical.name,
             quantity: d.quantity,
             measure: chemical.measure,
@@ -157,7 +180,7 @@ export async function createMovement(input: MovementInput): Promise<ActionResult
     revalidate();
     return { ok: true, data };
   } catch (e) {
-    return fail(e);
+    return { ...fail(e), field: e instanceof FieldError ? e.field : undefined };
   }
 }
 
@@ -177,10 +200,8 @@ export async function adjustStock(input: z.input<typeof adjustSchema>): Promise<
       const movements = await loadMovements(tx, chemical.id);
       const before = runningBalances(movements).balance;
       const now = new Date();
-      // Al minuto, como los demás movimientos: lo que se capture después en ese mismo minuto cuenta después del conteo.
-      // Y siempre al final, aunque un iPad con el reloj adelantado haya registrado algo unos minutos "después".
-      const minute = Math.floor(now.getTime() / 60_000) * 60_000;
-      const occurredAt = new Date(movements.reduce((max, m) => Math.max(max, m.occurredAt.getTime()), minute));
+      // Al minuto, como los demás movimientos (que nunca quedan en el futuro): lo que se capture después cuenta después.
+      const occurredAt = startOfMinute(now);
       const folio = await nextFolio(tx);
       const m = await tx.chemicalMovement.create({
         data: {

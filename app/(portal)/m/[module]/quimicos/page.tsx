@@ -53,7 +53,7 @@ export default async function ChemicalsPage({ params, searchParams }: PageProps<
   if (f.view === "log") {
     const where: Prisma.ChemicalMovementWhereInput = {
       voidedAt: f.status === "void" ? { not: null } : null,
-      ...(f.from || f.to ? { occurredAt: { ...(f.from ? { gte: dayRange(f.from, f.from).gte } : {}), lt: dayRange(f.to || f.from, f.to || f.from).lt } } : {}),
+      ...(f.from || f.to ? { occurredAt: dayRange(f.from, f.to) } : {}),
       ...(f.chemical ? { chemicalId: f.chemical } : {}),
       ...(f.worker ? { workerId: f.worker } : {}),
       ...(f.area ? { areaId: f.area } : {}),

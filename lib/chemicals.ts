@@ -70,8 +70,25 @@ export const dayOf = (d: Date) => todayISO(d);
 const shiftDay = (iso: string, n: number) => new Date(isoToDate(iso).getTime() + n * 86_400_000).toISOString().slice(0, 10);
 export const minMovementDate = (today = todayISO()) => shiftDay(today, -BACKDATE_DAYS);
 
-/** Rango [inicio, fin) de los días locales from..to. */
-export const dayRange = (from: string, to: string) => ({ gte: localToDate(from, "00:00"), lt: localToDate(shiftDay(to, 1), "00:00") });
+/** Rango [inicio, fin) de los días locales from..to. Un extremo vacío queda abierto. */
+export const dayRange = (from: string, to: string) => ({
+  ...(from ? { gte: localToDate(from, "00:00") } : {}),
+  ...(to ? { lt: localToDate(shiftDay(to, 1), "00:00") } : {}),
+});
+
+/** La hora de los movimientos se guarda al minuto; dentro del mismo minuto decide el orden de captura. */
+export const startOfMinute = (d: Date) => new Date(Math.floor(d.getTime() / 60_000) * 60_000);
+
+/**
+ * Cuándo ocurrió un movimiento. "Ahora" usa el reloj del servidor, no el del iPad: un reloj adelantado o
+ * atrasado cambiaría el orden respecto a los conteos. Una hora elegida a mano nunca queda en el futuro.
+ */
+export function resolveOccurredAt(d: { when: "now" | "other"; date: string; time: string }, now: Date) {
+  const current = startOfMinute(now);
+  if (d.when === "now") return current;
+  const chosen = localToDate(d.date, d.time);
+  return chosen > current ? current : chosen;
+}
 
 /* ───────────────────────── Saldo ───────────────────────── */
 
@@ -109,6 +126,26 @@ export function availableAt(movements: BalanceMovement[], candidate: BalanceMove
     available = Math.min(available, balance);
   }
   return Math.max(available, 0);
+}
+
+/**
+ * Lo más que se podría sacar eligiendo algún momento desde `since` hasta ahora. Solo supera al saldo actual
+ * si hubo un conteo: antes de él pudo haber más. Con esto el asistente sabe si vale la pena pedir la fecha.
+ */
+export function peakAvailable(movements: BalanceMovement[], since: Date) {
+  const { after } = runningBalances(movements);
+  const byId = new Map(movements.map((m) => [m.id, m]));
+  const ordered = [...after.entries()].map(([id, balance]) => ({ m: byId.get(id)!, balance }));
+  let peak = 0;
+  let available = Infinity;
+  // De atrás hacia adelante: en cada tramo entre dos movimientos, el menor saldo hasta el siguiente conteo.
+  for (let i = ordered.length - 1; i >= 0; i--) {
+    const next = ordered[i + 1];
+    if (next && next.m.occurredAt < since) break;
+    available = Math.min(next?.m.type === "AJUSTE" ? Infinity : available, ordered[i].balance);
+    peak = Math.max(peak, available);
+  }
+  return peak;
 }
 
 /* ───────────────────────── Validación ───────────────────────── */
@@ -161,12 +198,17 @@ export const movementSchema = z
     quantity: amount.min(1, "La cantidad debe ser mayor a 0"),
     workerId: id("Elige quién lo hizo"),
     areaId: z.string().max(64),
-    date: z.string().refine(isRealISO, "Fecha inválida"),
-    time: z.string().refine(isTime, "Hora inválida"),
+    /** "now": la hora la pone el servidor; `date` y `time` solo cuentan con "other". */
+    when: z.enum(["now", "other"], "Elige cuándo fue"),
+    date: z.string().max(10),
+    time: z.string().max(5),
     observations: optText(500),
   })
   .superRefine((d, ctx) => {
     if (d.type === "SALIDA" && !d.areaId) ctx.addIssue({ code: "custom", path: ["areaId"], message: "Elige el área de uso" });
+    if (d.when === "now") return;
+    if (!isRealISO(d.date)) ctx.addIssue({ code: "custom", path: ["date"], message: "Fecha inválida" });
+    if (!isTime(d.time)) ctx.addIssue({ code: "custom", path: ["time"], message: "Hora inválida" });
     if (!isRealISO(d.date) || !isTime(d.time)) return;
     if (d.date < minMovementDate())
       ctx.addIssue({ code: "custom", path: ["date"], message: `Solo se pueden capturar los últimos ${BACKDATE_DAYS} días` });
@@ -174,6 +216,9 @@ export const movementSchema = z
       ctx.addIssue({ code: "custom", path: ["time"], message: "La fecha y hora no pueden ser futuras" });
   });
 export type MovementInput = z.input<typeof movementSchema>;
+/** Campos del asistente que pueden mostrar su propio error. */
+export const MOVEMENT_FIELDS = ["chemicalId", "quantity", "workerId", "areaId", "date", "time", "observations"] as const;
+export type MovementField = (typeof MOVEMENT_FIELDS)[number];
 
 export const adjustSchema = z.object({
   moduleId: z.string().min(1),
