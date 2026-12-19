@@ -46,6 +46,8 @@ model User {
   createdWorkers   Worker[]          @relation("WorkerCreatedBy")
   tempLogs         TempLog[]         @relation("TempLogRecordedBy")
   voidedTempLogs   TempLog[]         @relation("TempLogVoidedBy")
+  waterChecks      WaterCheck[]      @relation("WaterCheckRecordedBy")
+  voidedWater      WaterCheck[]      @relation("WaterCheckVoidedBy")
 
   createdChemicals        Chemical[]         @relation("ChemicalCreatedBy")
   createdUsageAreas       UsageArea[]        @relation("UsageAreaCreatedBy")
@@ -463,6 +465,40 @@ model TempReading {
   @@unique([logId, unitKey])
   @@index([unitKey])
   @@map("temp_reading")
+}
+
+// ───────────────────────── Registros: cloro residual y pH (módulo 06) ─────────────────────────
+
+/// FCAL-07 Revisión de cloro residual y pH en agua: un registro vigente por día.
+/// Los límites se copian al momento del registro. Nunca se borra: se anula (voidedAt) con motivo.
+model WaterCheck {
+  id               String    @id @default(cuid())
+  formatCode       String    @default("FCAL-07")
+  folio            Int       @unique
+  date             DateTime  @db.Date
+  instrument       String
+  chlorinePpm      Decimal   @db.Decimal(4, 2)
+  chlorineMin      Decimal   @db.Decimal(4, 2)
+  chlorineMax      Decimal   @db.Decimal(4, 2)
+  chlorineOk       Boolean
+  ph               Decimal   @db.Decimal(4, 2)
+  phMin            Decimal   @db.Decimal(4, 2)
+  phMax            Decimal   @db.Decimal(4, 2)
+  phOk             Boolean
+  conforming       Boolean // cloro y pH dentro de rango
+  observation      String?
+  correctiveAction String?
+  recordedById     String
+  createdAt        DateTime  @default(now())
+  voidedAt         DateTime?
+  voidedById       String?
+  voidReason       String?
+
+  recordedBy User  @relation("WaterCheckRecordedBy", fields: [recordedById], references: [id], onDelete: Restrict)
+  voidedBy   User? @relation("WaterCheckVoidedBy", fields: [voidedById], references: [id], onDelete: SetNull)
+
+  @@index([date])
+  @@map("water_check")
 }
 
 // ───────────────────────── Registros: químicos (módulo 04, carpeta 4.2) ─────────────────────────
