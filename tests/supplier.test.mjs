@@ -42,7 +42,7 @@ state.prisma = prisma;
 const mocks = {
   "server-only": "",
   "./prisma": "export const prisma = globalThis.__fyveSupplierTests.prisma;",
-  "./dal": 'export const requireAdmin = async () => { if (!globalThis.__fyveSupplierTests.admin) throw new Error("Forbidden"); return { id: "admin" }; };',
+  "./dal": 'export const requireCatalog = async () => { if (!globalThis.__fyveSupplierTests.admin) throw new Error("Forbidden"); return { id: "admin" }; };',
   "next/cache": "export const revalidatePath = () => {};",
 };
 const result = await build({

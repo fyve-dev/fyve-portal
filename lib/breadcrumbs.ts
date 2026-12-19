@@ -18,7 +18,7 @@ export function buildBreadcrumbs(pathname: string, modules: BreadcrumbModule[]):
   if (section === "formularios") return [...crumbs, { label: "Formularios" }];
 
   if (section === "admin") {
-    crumbs.push({ label: "Administración" });
+    crumbs.push({ label: slug === "productos" || slug === "proveedores" ? "Catálogos" : "Administración" });
     const sections: Record<string, string> = { usuarios: "Usuarios", productos: "Productos", proveedores: "Proveedores", auditoria: "Auditoría" };
     const label = sections[slug];
     if (!label) return crumbs;

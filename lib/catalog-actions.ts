@@ -7,7 +7,7 @@ import { failResult } from "./errors";
 import { audit } from "./audit";
 import { baseContentType, isOwnBlobUrl, PRODUCT_PHOTO_PREFIX, PRODUCT_PHOTO_TYPES } from "./blob";
 import { pick, productSchema, SUPPLIER_FIELDS, supplierSchema } from "./catalog";
-import { requireAdmin } from "./dal";
+import { requireCatalog } from "./dal";
 import type { ActionResult } from "./documents-actions";
 import { prisma } from "./prisma";
 
@@ -31,14 +31,14 @@ export async function createProduct(input: z.input<typeof productSchema>): Promi
   const parsed = productSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: firstIssue(parsed.error) };
   try {
-    const admin = await requireAdmin();
+    const user = await requireCatalog("products");
     const d = parsed.data;
     if (await prisma.product.findUnique({ where: { code: d.code } }))
       return { ok: false, error: `Ya existe un producto con el código ${d.code}` };
     const p = await prisma.$transaction(async (tx) => {
       const p = await tx.product.create({ data: d });
       await audit(
-        { userId: admin.id, action: "product.create", entity: "Product", entityId: p.id, summary: `Creó el producto ${d.code} ${d.name}`, after: d },
+        { userId: user.id, action: "product.create", entity: "Product", entityId: p.id, summary: `Creó el producto ${d.code} ${d.name}`, after: d },
         tx,
       );
       return p;
@@ -56,7 +56,7 @@ export async function updateProduct(input: z.input<typeof updateProductSchema>):
   const parsed = updateProductSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: firstIssue(parsed.error) };
   try {
-    const admin = await requireAdmin();
+    const user = await requireCatalog("products");
     const { id, ...d } = parsed.data;
     const before = await prisma.product.findUnique({ where: { id } });
     if (!before) return { ok: false, error: "Producto no encontrado" };
@@ -67,7 +67,7 @@ export async function updateProduct(input: z.input<typeof updateProductSchema>):
       await tx.product.update({ where: { id }, data: d });
       await audit(
         {
-          userId: admin.id,
+          userId: user.id,
           action: "product.update",
           entity: "Product",
           entityId: id,
@@ -95,7 +95,7 @@ export async function setProductPhoto(input: z.input<typeof photoSchema>): Promi
   const parsed = photoSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: firstIssue(parsed.error) };
   try {
-    const admin = await requireAdmin();
+    const user = await requireCatalog("products");
     const { id, url } = parsed.data;
     const before = await prisma.product.findUnique({ where: { id } });
     if (!before) return { ok: false, error: "Producto no encontrado" };
@@ -117,7 +117,7 @@ export async function setProductPhoto(input: z.input<typeof photoSchema>): Promi
       await tx.product.update({ where: { id }, data: photo });
       await audit(
         {
-          userId: admin.id,
+          userId: user.id,
           action: url ? "product.photo" : "product.photo_remove",
           entity: "Product",
           entityId: id,
@@ -142,7 +142,7 @@ export async function setProductActive(input: z.input<typeof activeSchema>): Pro
   const parsed = activeSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: firstIssue(parsed.error) };
   try {
-    const admin = await requireAdmin();
+    const user = await requireCatalog("products");
     const { id, active } = parsed.data;
     const before = await prisma.product.findUnique({ where: { id } });
     if (!before) return { ok: false, error: "Producto no encontrado" };
@@ -150,7 +150,7 @@ export async function setProductActive(input: z.input<typeof activeSchema>): Pro
       await tx.product.update({ where: { id }, data: { active } });
       await audit(
         {
-          userId: admin.id,
+          userId: user.id,
           action: active ? "product.restore" : "product.archive",
           entity: "Product",
           entityId: id,
@@ -174,14 +174,14 @@ export async function createSupplier(input: z.input<typeof supplierSchema>): Pro
   const parsed = supplierSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: firstIssue(parsed.error) };
   try {
-    const admin = await requireAdmin();
+    const user = await requireCatalog("suppliers");
     const d = parsed.data;
     if (await prisma.supplier.findUnique({ where: { code: d.code } }))
       return { ok: false, error: `Ya existe un proveedor con el código ${d.code}` };
     const s = await prisma.$transaction(async (tx) => {
       const s = await tx.supplier.create({ data: d });
       await audit(
-        { userId: admin.id, action: "supplier.create", entity: "Supplier", entityId: s.id, summary: `Creó el proveedor ${d.code} ${d.name}`, after: d },
+        { userId: user.id, action: "supplier.create", entity: "Supplier", entityId: s.id, summary: `Creó el proveedor ${d.code} ${d.name}`, after: d },
         tx,
       );
       return s;
@@ -199,7 +199,7 @@ export async function updateSupplier(input: z.input<typeof updateSupplierSchema>
   const parsed = updateSupplierSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: firstIssue(parsed.error) };
   try {
-    const admin = await requireAdmin();
+    const user = await requireCatalog("suppliers");
     const { id, ...d } = parsed.data;
     const before = await prisma.supplier.findUnique({ where: { id } });
     if (!before) return { ok: false, error: "Proveedor no encontrado" };
@@ -215,7 +215,7 @@ export async function updateSupplier(input: z.input<typeof updateSupplierSchema>
       const saved = await tx.supplier.update({ where: { id }, data: d });
       await audit(
         {
-          userId: admin.id,
+          userId: user.id,
           action: "supplier.update",
           entity: "Supplier",
           entityId: id,
@@ -237,7 +237,7 @@ export async function setSupplierActive(input: z.input<typeof activeSchema>): Pr
   const parsed = activeSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: firstIssue(parsed.error) };
   try {
-    const admin = await requireAdmin();
+    const user = await requireCatalog("suppliers");
     const { id, active } = parsed.data;
     const before = await prisma.supplier.findUnique({ where: { id } });
     if (!before) return { ok: false, error: "Proveedor no encontrado" };
@@ -245,7 +245,7 @@ export async function setSupplierActive(input: z.input<typeof activeSchema>): Pr
       await tx.supplier.update({ where: { id }, data: { active } });
       await audit(
         {
-          userId: admin.id,
+          userId: user.id,
           action: active ? "supplier.restore" : "supplier.archive",
           entity: "Supplier",
           entityId: id,

@@ -1,6 +1,8 @@
 import { z } from "./zod-es";
 
 export type ModulePermissions = { canView: boolean; canUploadDocs: boolean; canSubmitForms: boolean };
+/** Catálogos compartidos: no pertenecen a un módulo, se dan por usuario. */
+export type CatalogPermissions = { canManageProducts: boolean; canManageSuppliers: boolean };
 export type ModulePermission = keyof ModulePermissions;
 
 /** Sin acceso al módulo, ningún permiso de escritura aplica. */
@@ -27,6 +29,7 @@ export const moduleAccessSchema = z.strictObject({
     canUploadDocs: z.boolean(),
     canSubmitForms: z.boolean(),
   }).transform((r) => ({ ...r, canView: r.canView || r.canUploadDocs || r.canSubmitForms }))).min(1).max(100),
+  catalogs: z.strictObject({ canManageProducts: z.boolean(), canManageSuppliers: z.boolean() }),
 });
 
 /** Evita guardar una matriz parcial, obsoleta o con módulos duplicados. */

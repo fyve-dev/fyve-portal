@@ -20,6 +20,9 @@ export const auth = betterAuth({
   user: {
     additionalFields: {
       jobTitle: { type: "string", required: false, input: false },
+      // input: false es indispensable: nadie puede darse permisos desde /api/auth/update-user.
+      canManageProducts: { type: "boolean", required: false, defaultValue: false, input: false },
+      canManageSuppliers: { type: "boolean", required: false, defaultValue: false, input: false },
     },
   },
   plugins: [

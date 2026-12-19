@@ -20,7 +20,10 @@ const mocks = {
   "./prisma": "export const prisma = globalThis.__fyvePermissionTests.prisma;",
 };
 state.prisma = {
-  user: { findUnique: async () => state.targetUser },
+  user: {
+    findUnique: async () => state.targetUser,
+    update: async ({ data }) => { state.writes++; Object.assign(state.targetUser, data); },
+  },
   module: {
     findMany: async () => state.modules,
     findUnique: async () => state.modules[0],
@@ -40,8 +43,8 @@ state.prisma = {
     findUnique: async () => state.document,
     update: async ({ data }) => { state.writes++; Object.assign(state.document, data); },
   },
-  product: { findUnique: async () => ({ id: "p1", code: "276", name: "Limón", active: true }) },
-  supplier: { findUnique: async () => ({ id: "s1", code: "1", name: "Proveedor", active: true }) },
+  product: { findUnique: async () => ({ id: "p1", code: "276", name: "Limón", active: true }), update: async () => { state.writes++; } },
+  supplier: { findUnique: async () => ({ id: "s1", code: "1", name: "Proveedor", active: true }), update: async () => { state.writes++; } },
   // Contador de folios: guarda la llave usada y lleva un consecutivo por llave.
   $queryRaw: async (_strings, key) => {
     state.counterKeys.push(key);
@@ -60,11 +63,11 @@ state.prisma = {
   },
   auditLog: { create: async ({ data }) => {
     assert.equal(state.inTransaction, true, "audit must share the mutation transaction");
-    if (state.failAudit) throw new Error("Audit failed");
+    if (state.failAudit === true || state.failAudit === data.action) throw new Error("Audit failed");
     state.audits.push(structuredClone(data));
   } },
   $transaction: async (fn) => {
-    const before = structuredClone({ records: state.records, entry: state.entry, document: state.document, audits: state.audits });
+    const before = structuredClone({ targetUser: state.targetUser, records: state.records, entry: state.entry, document: state.document, audits: state.audits });
     state.inTransaction = true;
     try { return await fn(state.prisma); }
     catch (error) { Object.assign(state, before); throw error; }
@@ -73,7 +76,7 @@ state.prisma = {
 };
 const result = await build({
   stdin: {
-    contents: 'export * from "./lib/module-access"; export * from "./lib/entries"; export * from "./lib/entry-draft"; export * from "./lib/breadcrumbs"; export * from "./lib/dal"; export * from "./lib/users-actions"; export * from "./lib/entries-actions"; export { updateDocument } from "./lib/documents-actions"; export { POST as uploadToken } from "./app/api/blob/upload/route";',
+    contents: 'export * from "./lib/module-access"; export * from "./lib/entries"; export * from "./lib/entry-draft"; export * from "./lib/breadcrumbs"; export * from "./lib/dal"; export * from "./lib/users-actions"; export * from "./lib/catalog-actions"; export * from "./lib/entries-actions"; export { updateDocument } from "./lib/documents-actions"; export { POST as uploadToken } from "./app/api/blob/upload/route";',
     resolveDir: process.cwd(),
   },
   platform: "node", format: "cjs", bundle: true, write: false, packages: "external",
@@ -87,13 +90,14 @@ const compiled = { exports: {} };
 new Function("require", "module", "exports", result.outputFiles[0].text)(createRequire(import.meta.url), compiled, compiled.exports);
 const api = compiled.exports;
 const admin = { id: "admin", name: "Admin", role: "admin", username: "admin" };
-const employee = { id: "employee", name: "Employee", role: "employee", username: "employee" };
+const employee = { id: "employee", name: "Employee", role: "employee", username: "employee", canManageProducts: false, canManageSuppliers: false };
+const noCatalogs = { canManageProducts: false, canManageSuppliers: false };
 const record = (changes = {}) => ({ moduleId: "m1", canView: true, canUploadDocs: false, canSubmitForms: false, canSignAsInspector: true, canApprove: true, ...changes });
 const permissions = mode => ({ canView: mode !== "none", canUploadDocs: ["documents", "both"].includes(mode), canSubmitForms: ["forms", "both"].includes(mode) });
-const input = mode => ({ userId: "employee", rows: [{ moduleId: "m1", ...permissions(mode) }, { moduleId: "m2", ...permissions("none") }] });
+const input = mode => ({ userId: "employee", catalogs: noCatalogs, rows: [{ moduleId: "m1", ...permissions(mode) }, { moduleId: "m2", ...permissions("none") }] });
 
 beforeEach(() => Object.assign(state, {
-  session: { user: admin }, targetUser: employee,
+  session: { user: admin }, targetUser: { ...employee },
   modules: [{ id: "m1", number: "05", slug: "05-almacen" }, { id: "m2", number: "01", slug: "01-control" }],
   document: { id: "doc", moduleId: "m1", code: "DOC", title: "Antes", description: null, type: "MANUAL", status: "VIGENTE" },
   records: [record()], entry: { id: "entry", voidedAt: null, formatCode: "FCAL-04", folio: 1, productName: "Limón" },
@@ -153,11 +157,11 @@ test("employees and signed-out callers cannot forge permission saves", async () 
 
 test("malformed permissions, obsolete levels, duplicates, unknown and missing modules are rejected", async () => {
   for (const value of [
-    { userId: "employee", rows: [{ moduleId: "m1", level: "forms" }] }, { ...input("forms"), canApprove: true },
-    { userId: "employee", rows: [{ moduleId: "m1", canView: true }] },
-    { userId: "employee", rows: [{ moduleId: "m1", ...permissions("view") }] },
-    { userId: "employee", rows: [{ moduleId: "m1", ...permissions("view") }, { moduleId: "m1", ...permissions("forms") }] },
-    { userId: "employee", rows: [{ moduleId: "m1", ...permissions("view") }, { moduleId: "unknown", ...permissions("forms") }] },
+    { userId: "employee", catalogs: noCatalogs, rows: [{ moduleId: "m1", level: "forms" }] }, { ...input("forms"), canApprove: true },
+    { userId: "employee", catalogs: noCatalogs, rows: [{ moduleId: "m1", canView: true }] },
+    { userId: "employee", catalogs: noCatalogs, rows: [{ moduleId: "m1", ...permissions("view") }] },
+    { userId: "employee", catalogs: noCatalogs, rows: [{ moduleId: "m1", ...permissions("view") }, { moduleId: "m1", ...permissions("forms") }] },
+    { userId: "employee", catalogs: noCatalogs, rows: [{ moduleId: "m1", ...permissions("view") }, { moduleId: "unknown", ...permissions("forms") }] },
   ]) assert.equal((await api.saveModuleAccess(value)).ok, false);
   assert.equal(state.writes, 0);
   assert.equal(state.audits.length, 0);
@@ -405,4 +409,53 @@ test("voiding a no conforme names its NC folio in the audit log", async () => {
   state.entry = { id: "entry", voidedAt: null, formatCode: "FCAL-03", folio: 3, conforming: false, productName: "Limón" };
   assert.equal((await api.voidEntry({ id: "entry", reason: "Captura duplicada" })).ok, true);
   assert.match(state.audits[0].summary, /FCAL-03 · NC-000003/);
+});
+
+test("catalog permissions are saved and audited only when they change", async () => {
+  assert.equal((await api.saveModuleAccess(input("view"))).ok, true);
+  assert.deepEqual(state.audits.map(a => a.action), ["user.update_access"]);
+  const catalogs = { canManageProducts: true, canManageSuppliers: false };
+  assert.equal((await api.saveModuleAccess({ ...input("view"), catalogs })).ok, true);
+  assert.equal(state.targetUser.canManageProducts, true);
+  assert.equal(state.targetUser.canManageSuppliers, false);
+  const row = state.audits.at(-1);
+  assert.equal(row.action, "user.update_catalog_access");
+  assert.deepEqual(row.before, noCatalogs);
+  assert.deepEqual(row.after, catalogs);
+});
+
+test("an audit failure rolls back catalog permissions", async () => {
+  state.failAudit = "user.update_catalog_access"; // the earlier module audit succeeds
+  const written = state.targetUser;
+  const catalogs = { canManageProducts: true, canManageSuppliers: true };
+  assert.equal((await api.saveModuleAccess({ ...input("view"), catalogs })).ok, false);
+  assert.deepEqual(written, { ...employee, ...catalogs }, "the catalog update ran before the audit failed");
+  assert.deepEqual(state.targetUser, employee, "both flags were restored");
+  assert.equal(state.audits.length, 0);
+});
+
+test("each catalog permission opens only its own catalog", async () => {
+  const product = () => api.setProductActive({ id: "p1", active: false });
+  const supplier = () => api.setSupplierActive({ id: "s1", active: false });
+  const cases = [[false, false], [true, false], [false, true], [true, true]];
+  for (const [canManageProducts, canManageSuppliers] of cases) {
+    state.session = { user: { ...employee, canManageProducts, canManageSuppliers } };
+    assert.equal((await product()).ok, canManageProducts);
+    assert.equal((await supplier()).ok, canManageSuppliers);
+    await assert.rejects(api.requireAdmin(), /Forbidden/);
+  }
+  assert.equal(state.writes, 4);
+  assert.ok(state.audits.every(a => a.userId === "employee"));
+  state.session = { user: admin };
+  assert.equal((await product()).ok, true);
+  assert.equal((await supplier()).ok, true);
+});
+
+test("product photo tokens require the products permission", async () => {
+  process.env.BLOB_READ_WRITE_TOKEN = "vercel_blob_rw_test_token";
+  const request = () => new Request("http://localhost/api/blob/upload", { method: "POST", body: JSON.stringify({ pathname: "catalog/products/276.jpg", clientPayload: JSON.stringify({ kind: "product-photo" }) }) });
+  state.session = { user: { ...employee, canManageSuppliers: true } };
+  assert.equal((await api.uploadToken(request())).status, 400);
+  state.session = { user: { ...employee, canManageProducts: true } };
+  assert.equal((await api.uploadToken(request())).status, 200);
 });

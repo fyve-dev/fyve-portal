@@ -51,7 +51,7 @@ export const baseContentType = (ct: string | null | undefined) => (ct ?? "").spl
 
 export const isAllowedContentType = (ct: string) => ALLOWED_CONTENT_TYPES.includes(baseContentType(ct));
 
-/** Fotos de productos del catálogo (las sube un administrador; se reducen en el navegador). */
+/** Fotos de productos del catálogo (las sube quien gestiona productos; se reducen en el navegador). */
 export const PRODUCT_PHOTO_PREFIX = "catalog/products/";
 export const PRODUCT_PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];
 export const MAX_PHOTO_BYTES = 10 * 1024 * 1024; // 10 MB
