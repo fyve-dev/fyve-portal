@@ -3,6 +3,7 @@
 import type { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { z } from "./zod-es";
+import { CHEM_SLUG } from "./chemicals";
 import { failResult, UserError } from "./errors";
 import { audit } from "./audit";
 import { getModulePerms, requireUser, type CurrentUser } from "./dal";
@@ -39,6 +40,16 @@ async function requireFormAccess(user: CurrentUser, moduleId: string) {
 }
 
 const revalidate = (slug: string) => revalidatePath(`/m/${slug}`, "layout");
+
+/** La lista de trabajadores es la misma para FCAL-02 (módulo 03) y FCAL-27 (módulo 04). */
+async function requireWorkerAccess(user: CurrentUser, moduleId: string) {
+  const mod = await prisma.module.findUnique({ where: { id: moduleId }, select: { id: true, number: true } });
+  if (!mod || !(moduleHasForm(mod.number, HYGIENE_SLUG) || moduleHasForm(mod.number, CHEM_SLUG))) throw new UserError("Módulo inválido");
+  const perms = await getModulePerms(user, mod.id);
+  if (!perms?.canSubmitForms) throw new UserError("No tienes permiso para administrar trabajadores.");
+}
+
+const revalidateWorkers = () => revalidatePath("/m/[module]", "layout");
 
 // ───────────────────────── Revisión diaria ─────────────────────────
 
@@ -213,7 +224,7 @@ export async function addWorker(input: z.input<typeof addSchema>): Promise<Actio
   const { moduleId, name } = parsed.data;
   try {
     const user = await requireUser();
-    const mod = await requireFormAccess(user, moduleId);
+    await requireWorkerAccess(user, moduleId);
     const worker = await prisma.$transaction(async (tx) => {
       await lockWorkerNames(tx);
       const dup = await sameNameActive(tx, name);
@@ -222,7 +233,7 @@ export async function addWorker(input: z.input<typeof addSchema>): Promise<Actio
       await audit({ userId: user.id, action: "worker.create", entity: "Worker", entityId: w.id, summary: `Agregó al trabajador ${name}`, after: { name } }, tx);
       return w;
     });
-    revalidate(mod.slug);
+    revalidateWorkers();
     return { ok: true, data: worker };
   } catch (e) {
     return fail(e);
@@ -237,7 +248,7 @@ export async function renameWorker(input: z.input<typeof renameSchema>): Promise
   const { moduleId, id, name } = parsed.data;
   try {
     const user = await requireUser();
-    const mod = await requireFormAccess(user, moduleId);
+    await requireWorkerAccess(user, moduleId);
     const before = await prisma.worker.findUnique({ where: { id } });
     if (!before) return { ok: false, error: "Trabajador no encontrado" };
     if (before.name === name) return { ok: true };
@@ -263,7 +274,7 @@ export async function renameWorker(input: z.input<typeof renameSchema>): Promise
         tx,
       );
     });
-    revalidate(mod.slug);
+    revalidateWorkers();
     return { ok: true };
   } catch (e) {
     return fail(e);
@@ -279,7 +290,7 @@ export async function setWorkerActive(input: z.input<typeof activeSchema>): Prom
   const { moduleId, id, active } = parsed.data;
   try {
     const user = await requireUser();
-    const mod = await requireFormAccess(user, moduleId);
+    await requireWorkerAccess(user, moduleId);
     const before = await prisma.worker.findUnique({ where: { id } });
     if (!before) return { ok: false, error: "Trabajador no encontrado" };
     if (before.active === active) return { ok: true };
@@ -305,7 +316,7 @@ export async function setWorkerActive(input: z.input<typeof activeSchema>): Prom
         tx,
       );
     });
-    revalidate(mod.slug);
+    revalidateWorkers();
     return { ok: true };
   } catch (e) {
     return fail(e);

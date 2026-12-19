@@ -1,4 +1,4 @@
-import { PackagePlus, Thermometer, UserCheck, type LucideIcon } from "lucide-react";
+import { FlaskConical, PackagePlus, Thermometer, UserCheck, type LucideIcon } from "lucide-react";
 
 /**
  * Registros (formatos digitales) por módulo. Cada formulario vive en código bajo
@@ -14,6 +14,8 @@ export type FormDef = {
   description: string;
   newLabel: string;
   icon: LucideIcon;
+  /** Carpeta del módulo ("4.2"), si el módulo tiene carpetas. */
+  section?: string;
 };
 
 export const FORMS: Record<string, FormDef[]> = {
@@ -26,6 +28,18 @@ export const FORMS: Record<string, FormDef[]> = {
       description: "Chequeo preoperativo diario: aseo, salud, uniforme y EPP de cada trabajador.",
       newLabel: "Nueva revisión",
       icon: UserCheck,
+    },
+  ],
+  "04": [
+    {
+      slug: "quimicos",
+      title: "Despacho de sustancias químicas",
+      shortTitle: "Despacho",
+      codes: ["FCAL-27"],
+      description: "Entradas y salidas de químicos de limpieza, con lo que queda de cada uno.",
+      newLabel: "Nuevo movimiento",
+      icon: FlaskConical,
+      section: "4.2",
     },
   ],
   "05": [

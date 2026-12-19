@@ -1,7 +1,7 @@
 import { Download, ExternalLink } from "lucide-react";
 import { notFound } from "next/navigation";
 import { requireModule } from "@/lib/dal";
-import { moduleLabel } from "@/lib/modules";
+import { findSection, moduleLabel, sectionHref, sectionLabel, sectionsForModule } from "@/lib/modules";
 import { statusMeta, typeLabel } from "@/lib/documents";
 import { prisma } from "@/lib/prisma";
 import { formatBytes, formatDateTime } from "@/lib/utils";
@@ -24,12 +24,13 @@ export default async function DocumentPage({ params }: PageProps<"/m/[module]/do
 
   const current = doc.versions.find((v) => v.id === doc.currentVersionId) ?? doc.versions[0];
   const st = statusMeta(doc.status);
+  const section = findSection(mod.number, doc.section);
 
   return (
     <>
       <PageHeader
-        backHref={`/m/${mod.slug}`}
-        backLabel={moduleLabel(mod.number, mod.name)}
+        backHref={section ? sectionHref(mod.slug, section) : `/m/${mod.slug}`}
+        backLabel={section ? sectionLabel(section) : moduleLabel(mod.number, mod.name)}
         eyebrow={
           <span className="flex items-center gap-2">
             {doc.code && <span className="font-mono">{doc.code}</span>}
@@ -42,6 +43,7 @@ export default async function DocumentPage({ params }: PageProps<"/m/[module]/do
           perms.canUploadDocs && (
             <>
               <EditDocumentButton
+                sections={sectionsForModule(mod.number)}
                 doc={{
                   id: doc.id,
                   code: doc.code ?? "",
@@ -49,6 +51,7 @@ export default async function DocumentPage({ params }: PageProps<"/m/[module]/do
                   description: doc.description ?? "",
                   type: doc.type,
                   status: doc.status,
+                  section: section?.key ?? "",
                 }}
               />
               <NewVersionButton documentId={doc.id} moduleId={mod.id} moduleNumber={mod.number} nextVersion={(doc.versions[0]?.version ?? 0) + 1} />

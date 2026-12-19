@@ -47,6 +47,7 @@ Employees use the portal mostly **on an iPad** (portrait and landscape, touch, o
 
 ## Domain model
 - 20 numbered **modules** (`lib/modules.ts`, seeded) — keep the numbering "01".."20".
+- **Folders inside a module** (`MODULE_SECTIONS` in `lib/modules.ts`; only 04 has them: 4.1 POES, 4.2 Químicos). Page: `/m/<module>/carpeta/<slug>`. Forms set `section` in the registry; documents store `Document.section` (null = "sin carpeta"). Folders only organize: permissions stay per module.
 - Roles: `admin` (sees everything, manages users) and `employee`. Employees get independent Ver, Documentos and Formularios checkboxes (`lib/module-access.ts`). Selecting either write permission automatically enables Ver; disabling Ver clears both. `ModuleAccess` stores `canView`, `canUploadDocs`, `canSubmitForms`; `canSignAsInspector` / `canApprove` are retained as legacy data and never authorize actions. Only admins may annul records. No schema migration is required for this simplification.
 - Auth: Better Auth (`lib/auth.ts`) with `username` + `admin` plugins, **username + password**, no public sign-up. Usernames: `[a-z0-9._]{3,32}` (the plugin rejects hyphens). Email is a placeholder `<username>@usuarios.fyve.local`. "Deactivate" = `banned: true` + delete sessions. User admin is done with Prisma directly in `lib/users-actions.ts`.
 - **Documents** (`Document` + `DocumentVersion`): versioned files in Vercel Blob. Browser uploads go directly to Blob (`components/documents/upload.ts` → `/api/blob/upload` issues tokens after a permission check), then a server action records the version. Downloads always go through `/api/files/[versionId]` (permission check). The Blob store is currently **public**; set `NEXT_PUBLIC_BLOB_ACCESS=private` after switching to a private store.
@@ -68,7 +69,13 @@ Employees use the portal mostly **on an iPad** (portrait and landscape, touch, o
   - **One active round per (date, slot)**: `pg_advisory_xact_lock` + lookup, like FCAL-02. Single folio sequence `FCAL-05`. Backdating up to 31 days.
   - Wizard: one screen with the 8 tiles + `NumericKeypad` (`allowNegative` adds ±; congelador values start negative) → Desviaciones (only if any) → Resumen. Physical keyboard works too (digits, `-`, Enter). The keypad must never move between taps (fixed-height panel).
   - List has a "Mes" view that rebuilds the paper sheet: one chart per unit (paper scale, acceptable band) and a "Valores" day × 6/12 table with initials.
-- Still to do for forms: drawn signatures (signature_pad → Blob), print view, Excel export. Priorities from the client's PDF: "+" = FCAL-03, FCAL-02, FCAL-01, FCAL-14/15/16; "++" = FCAL-27, FCAL-05 (done), FCAL-07, FMTTO-03; "+++" = the rest.
+- **FCAL-27 Despacho de sustancias químicas** (module 04, folder 4.2, slug `quimicos`): entries and exits of cleaning chemicals with a running stock. Rules in `lib/chemicals.ts`, actions in `lib/chemicals-actions.ts`, UI in `components/chemicals/*`.
+  - Model: `Chemical` (safety data from the client's FCAL-25 list), `UsageArea`, `ChemicalMovement` (`ENTRADA | SALIDA | AJUSTE`). Quantities are **integers in ml or g**; the UI converts L/kg. Single folio sequence `FCAL-27`.
+  - **Stock is never stored**: `runningBalances` computes it from the non-voided movements; an `AJUSTE` (physical count, admin only, reason required) *sets* the balance.
+  - **The balance can never go negative at any point in time** (client confirmed: block, don't warn). Applies to exits, backdated captures (31 days) and voids; checked under `pg_advisory_xact_lock` per chemical.
+  - `workerId` = who did it, `recordedBy` = who captured it. `Worker` is shared with FCAL-02. Anyone with Formularios in module 04 manages chemicals, areas and workers (`/quimicos/catalogos`, also from inside the wizard).
+  - Initial catalog: `npm run db:import -- --chemicals <FCAL-25.xlsx> [--dry-run]` (idempotent by name + brand).
+- Still to do for forms: drawn signatures (signature_pad → Blob), print view, Excel export. Priorities from the client's PDF: "+" = FCAL-03, FCAL-02, FCAL-01, FCAL-14/15/16; "++" = FCAL-27 (done), FCAL-05 (done), FCAL-07, FMTTO-03; "+++" = the rest.
 
 ## Useful commands
 - `npm run dev` · `npm run lint` · `npx tsc --noEmit`

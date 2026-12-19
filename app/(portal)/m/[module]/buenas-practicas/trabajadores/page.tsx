@@ -1,6 +1,6 @@
 import { forbidden, notFound } from "next/navigation";
 import { requireModule } from "@/lib/dal";
-import { dateToISO } from "@/lib/entries";
+import { dateToISO, formatISODate } from "@/lib/entries";
 import { moduleHasForm } from "@/lib/forms/registry";
 import { HYGIENE_SLUG } from "@/lib/hygiene";
 import { prisma } from "@/lib/prisma";
@@ -31,8 +31,9 @@ export default async function WorkersPage({ params }: PageProps<"/m/[module]/bue
     id: w.id,
     name: w.name,
     active: w.active,
-    checks: w._count.rows,
-    lastSeen: lastBy.get(w.id) ?? null,
+    info:
+      (w._count.rows === 0 ? "Sin revisiones" : `${w._count.rows} ${w._count.rows === 1 ? "revisión" : "revisiones"}`) +
+      (lastBy.has(w.id) ? ` · última ${formatISODate(lastBy.get(w.id)!)}` : ""),
   }));
 
   return (

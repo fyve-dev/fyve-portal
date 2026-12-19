@@ -4,7 +4,6 @@ import { Pencil, RotateCcw, UserMinus, UserPlus, Users } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useDeferredValue, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { formatISODate } from "@/lib/entries";
 import { setWorkerActive, type WorkerData } from "@/lib/hygiene-actions";
 import { initials } from "@/lib/hygiene";
 import { cn, normalize } from "@/lib/utils";
@@ -15,7 +14,7 @@ import { SearchBar } from "@/components/ui/search-bar";
 import { SegmentedControl } from "@/components/ui/segmented";
 import { WorkerNameDialog } from "./worker-dialog";
 
-export type WorkerRow = { id: string; name: string; active: boolean; checks: number; lastSeen: string | null };
+export type WorkerRow = { id: string; name: string; active: boolean; /** "12 revisiones · última 8 dic 2026" */ info: string };
 
 export function WorkerAdmin({ moduleId, rows }: { moduleId: string; rows: WorkerRow[] }) {
   const router = useRouter();
@@ -80,7 +79,7 @@ export function WorkerAdmin({ moduleId, rows }: { moduleId: string; rows: Worker
       <Card className="overflow-hidden">
         {shown.length === 0 ? (
           <EmptyState icon={<Users />} title={q.trim() ? "Nadie coincide con la búsqueda" : tab === "active" ? "Aún no hay trabajadores" : "Nadie dado de baja"}>
-            {tab === "active" && !q.trim() ? "Agrega a las personas que se revisan cada mañana." : null}
+            {tab === "active" && !q.trim() ? "Agrega a las personas que trabajan en planta." : null}
           </EmptyState>
         ) : (
           <ul className="divide-y divide-line">
@@ -97,8 +96,7 @@ export function WorkerAdmin({ moduleId, rows }: { moduleId: string; rows: Worker
                 <div className="min-w-0 flex-1">
                   <div className={cn("truncate font-semibold", !w.active && "text-ink-2")}>{w.name}</div>
                   <div className="text-sm text-ink-3 tabular-nums">
-                    {w.checks === 0 ? "Sin revisiones" : `${w.checks} ${w.checks === 1 ? "revisión" : "revisiones"}`}
-                    {w.lastSeen && ` · última ${formatISODate(w.lastSeen)}`}
+                    {w.info}
                   </div>
                 </div>
                 <div className="flex gap-2 max-sm:w-full max-sm:justify-end">
@@ -145,8 +143,8 @@ export function WorkerAdmin({ moduleId, rows }: { moduleId: string; rows: Worker
         title={toggling?.active ? `¿Dar de baja a ${toggling.name}?` : `¿Reactivar a ${toggling?.name}?`}
         description={
           toggling?.active
-            ? "Ya no aparecerá en la revisión diaria. Sus revisiones pasadas se conservan y puedes reactivarlo cuando quieras."
-            : "Volverá a aparecer en la revisión diaria."
+            ? "Ya no aparecerá en Buenas prácticas ni en Despacho de químicos. Sus registros pasados se conservan y puedes reactivarlo cuando quieras."
+            : "Volverá a aparecer en Buenas prácticas y en Despacho de químicos."
         }
         confirmLabel={toggling?.active ? "Dar de baja" : "Reactivar"}
       />

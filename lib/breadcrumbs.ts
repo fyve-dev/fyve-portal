@@ -1,8 +1,11 @@
-import { moduleLabel } from "./modules";
+import { findSection, moduleLabel, sectionHref, sectionLabel, sectionsForModule } from "./modules";
 import { formsForModule } from "./forms/registry";
 
 export type Breadcrumb = { label: string; href?: string };
 export type BreadcrumbModule = { number: string; name: string; slug: string };
+
+/** Páginas fijas dentro de un formulario (lo demás es un registro). */
+const DETAIL_LABELS: Record<string, string> = { trabajadores: "Trabajadores", catalogos: "Catálogos" };
 
 /** Jerarquía de páginas, independiente de cómo se llegó a ellas. Nunca muestra IDs. */
 export function buildBreadcrumbs(pathname: string, modules: BreadcrumbModule[]): Breadcrumb[] {
@@ -32,11 +35,16 @@ export function buildBreadcrumbs(pathname: string, modules: BreadcrumbModule[]):
     crumbs.push({ label: moduleLabel(mod.number, mod.name), href: child ? `/m/${slug}` : undefined });
     if (child === "docs") {
       crumbs.push({ label: "Documento" });
+    } else if (child === "carpeta") {
+      const section = sectionsForModule(mod.number).find((x) => x.slug === detail);
+      crumbs.push({ label: section ? sectionLabel(section) : "Carpeta" });
     } else if (child) {
       const form = formsForModule(mod.number).find((f) => f.slug === child);
+      const section = findSection(mod.number, form?.section);
+      if (section) crumbs.push({ label: sectionLabel(section), href: sectionHref(slug, section) });
       crumbs.push({ label: form?.shortTitle ?? "Formulario", href: detail ? `/m/${slug}/${child}` : undefined });
       if (detail)
-        crumbs.push({ label: detail === "nueva" ? (form?.newLabel ?? "Nuevo registro") : detail === "trabajadores" ? "Trabajadores" : "Detalle del registro" });
+        crumbs.push({ label: detail === "nueva" ? (form?.newLabel ?? "Nuevo registro") : (DETAIL_LABELS[detail] ?? "Detalle del registro") });
     }
     return crumbs;
   }

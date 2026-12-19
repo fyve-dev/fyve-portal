@@ -8,12 +8,14 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { createDocument } from "@/lib/documents-actions";
 import { DOCUMENT_TYPES, guessFromFileName } from "@/lib/documents";
+import type { ModuleSection } from "@/lib/modules";
 import { formatBytes } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
-import { Input, Select } from "@/components/ui/field";
+import { Field, Input, Select } from "@/components/ui/field";
 import { Dropzone } from "./dropzone";
 import { FileIcon } from "./file-icon";
+import { SectionPicker } from "./section-picker";
 import { uploadDocumentFile } from "./upload";
 
 type Row = {
@@ -27,7 +29,20 @@ type Row = {
   error?: string;
 };
 
-export function NewDocumentsButton({ moduleId, moduleNumber }: { moduleId: string; moduleNumber: string }) {
+export function NewDocumentsButton({
+  moduleId,
+  moduleNumber,
+  sections = [],
+  defaultSection = "",
+}: {
+  moduleId: string;
+  moduleNumber: string;
+  /** Carpetas del módulo, si tiene. */
+  sections?: ModuleSection[];
+  /** Carpeta desde la que se sube ("4.2"). */
+  defaultSection?: string;
+}) {
+  const [section, setSection] = useState(defaultSection);
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [rows, setRows] = useState<Row[]>([]);
@@ -51,6 +66,7 @@ export function NewDocumentsButton({ moduleId, moduleNumber }: { moduleId: strin
   function close() {
     if (busy) return;
     setOpen(false);
+    setSection(defaultSection);
     setRows([]);
   }
 
@@ -72,7 +88,7 @@ export function NewDocumentsButton({ moduleId, moduleNumber }: { moduleId: strin
           moduleNumber,
           onProgress: (progress) => patch(r.key, { progress }),
         });
-        const res = await createDocument({ moduleId, code: r.code, title: r.title, type: r.type, file });
+        const res = await createDocument({ moduleId, code: r.code, title: r.title, type: r.type, section, file });
         if (!res.ok) throw new ShownError(res.error);
         patch(r.key, { state: "done", progress: 100 });
         ok++;
@@ -103,6 +119,12 @@ export function NewDocumentsButton({ moduleId, moduleNumber }: { moduleId: strin
       >
         <div className="grid gap-4">
           <Dropzone multiple onFiles={addFiles} hint="PDF, Word, Excel, imágenes · hasta 100 MB cada uno" />
+
+          {sections.length > 0 && (
+            <Field label="Carpeta">
+              <SectionPicker sections={sections} value={section} onChange={setSection} disabled={busy} />
+            </Field>
+          )}
 
           {rows.length > 0 && (
             <ul className="grid max-h-[45vh] gap-2 overflow-y-auto">
