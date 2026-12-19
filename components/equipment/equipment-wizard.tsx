@@ -252,7 +252,8 @@ export function EquipmentWizard({ data }: { data: EquipmentWizardData }) {
 
   return (
     <div className="mx-auto w-full max-w-5xl pb-[calc(3rem+env(safe-area-inset-bottom))]">
-      <header className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1">
+      {/* Mientras se guarda no se puede cambiar nada: lo que se tocara ya no iría en el registro. */}
+      <header inert={saving} className={cn("mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 transition-opacity", saving && "opacity-60")}>
         <BackLink href={listHref} className="mb-0">
           Inspección
         </BackLink>
@@ -310,7 +311,7 @@ export function EquipmentWizard({ data }: { data: EquipmentWizardData }) {
         </div>
       )}
 
-      <div key={step} className={step === "issues" ? "step-forward" : touched ? "step-back" : undefined}>
+      <div key={step} inert={saving} className={cn("transition-opacity", step === "issues" ? "step-forward" : touched && "step-back", saving && "opacity-60")}>
         {step === "review" ? (
           <div className="grid gap-4 lg:gap-3">
             {takenId ? (
