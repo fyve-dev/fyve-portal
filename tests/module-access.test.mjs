@@ -63,7 +63,7 @@ state.prisma = {
   },
   auditLog: { create: async ({ data }) => {
     assert.equal(state.inTransaction, true, "audit must share the mutation transaction");
-    if (state.failAudit) throw new Error("Audit failed");
+    if (state.failAudit === true || state.failAudit === data.action) throw new Error("Audit failed");
     state.audits.push(structuredClone(data));
   } },
   $transaction: async (fn) => {
@@ -425,9 +425,13 @@ test("catalog permissions are saved and audited only when they change", async ()
 });
 
 test("an audit failure rolls back catalog permissions", async () => {
-  state.failAudit = true;
-  assert.equal((await api.saveModuleAccess({ ...input("view"), catalogs: { canManageProducts: true, canManageSuppliers: true } })).ok, false);
-  assert.equal(state.targetUser.canManageProducts, false);
+  state.failAudit = "user.update_catalog_access"; // the earlier module audit succeeds
+  const written = state.targetUser;
+  const catalogs = { canManageProducts: true, canManageSuppliers: true };
+  assert.equal((await api.saveModuleAccess({ ...input("view"), catalogs })).ok, false);
+  assert.deepEqual(written, { ...employee, ...catalogs }, "the catalog update ran before the audit failed");
+  assert.deepEqual(state.targetUser, employee, "both flags were restored");
+  assert.equal(state.audits.length, 0);
 });
 
 test("each catalog permission opens only its own catalog", async () => {
