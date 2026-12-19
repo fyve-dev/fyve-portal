@@ -5,7 +5,7 @@ export type Breadcrumb = { label: string; href?: string };
 export type BreadcrumbModule = { number: string; name: string; slug: string };
 
 /** Páginas fijas dentro de un formulario (lo demás es un registro). */
-const DETAIL_LABELS: Record<string, string> = { trabajadores: "Trabajadores", catalogos: "Catálogos", actividades: "Actividades" };
+const DETAIL_LABELS: Record<string, string> = { trabajadores: "Trabajadores", catalogos: "Catálogos", actividades: "Actividades", equipos: "Equipos" };
 
 /** Jerarquía de páginas, independiente de cómo se llegó a ellas. Nunca muestra IDs. */
 export function buildBreadcrumbs(pathname: string, modules: BreadcrumbModule[]): Breadcrumb[] {

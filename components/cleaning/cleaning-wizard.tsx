@@ -24,7 +24,8 @@ import { cn } from "@/lib/utils";
 import { WorkerNameDialog } from "@/components/hygiene/worker-dialog";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { BackLink, Card } from "@/components/ui/card";
-import { DailyStep, DepartmentStep, noteBlocker, NotDoneCard, PeriodicStep, WorkersStep, type Note, type PendingItem, type WizardItem, type WizardWorker } from "./cleaning-steps";
+import { EMPTY_NOTE, IssueChips, noteBlocker, type Note } from "@/components/ui/issue-note";
+import { DailyStep, DepartmentStep, NotDoneCard, PeriodicStep, WorkersStep, type PendingItem, type WizardItem, type WizardWorker } from "./cleaning-steps";
 
 export type CleaningWizardData = {
   moduleId: string;
@@ -69,7 +70,6 @@ type Draft = {
 };
 
 const DRAFT_TTL = 12 * 60 * 60 * 1000;
-const EMPTY_NOTE: Note = { observation: "", correctiveAction: "" };
 const noopSubscribe = () => () => {};
 
 function readStoredDraft(key: string): string | null {
@@ -349,7 +349,8 @@ export function CleaningWizard({ data }: { data: CleaningWizardData }) {
 
   return (
     <div className="mx-auto w-full max-w-5xl pb-[calc(3rem+env(safe-area-inset-bottom))]">
-      <header className="mb-3">
+      {/* Mientras se guarda no se puede cambiar nada: lo que se tocara ya no iría en el registro. */}
+      <header inert={saving} className={cn("mb-3 transition-opacity", saving && "opacity-60")}>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <BackLink href={listHref} className="mb-0">
             Limpieza
@@ -420,7 +421,7 @@ export function CleaningWizard({ data }: { data: CleaningWizardData }) {
         </div>
       )}
 
-      <div key={`step-${step}`} className={dir === "forward" ? "step-forward" : "step-back"}>
+      <div key={`step-${step}`} inert={saving} className={cn("transition-opacity", dir === "forward" ? "step-forward" : "step-back", saving && "opacity-60")}>
         {step === "department" && (
           <DepartmentStep
             date={d.date}
@@ -468,33 +469,17 @@ export function CleaningWizard({ data }: { data: CleaningWizardData }) {
         {step === "issues" && d.department && issueItem && (
           <div className="grid gap-3">
             {notDone.length > 1 && (
-              // Verde = explicada, gris = falta. Toca para ir.
-              <ul className="flex flex-wrap gap-2" aria-label="Actividades sin realizar">
-                {notDone.map((i, n) => {
-                  const done = noteBlocker(noteOf(i)) === null;
-                  return (
-                    <li key={i.id} className="min-w-0">
-                      <button
-                        type="button"
-                        onClick={() => go("issues", n)}
-                        aria-current={n === issueCursor ? "true" : undefined}
-                        className={cn(
-                          "pressable flex h-11 max-w-full items-center gap-1.5 rounded-full px-3.5 text-[15px] font-medium",
-                          n === issueCursor && "ring-2 ring-ink ring-offset-2 ring-offset-canvas",
-                          done ? "bg-brand-500 text-white" : "bg-ink/[0.07] text-ink-2",
-                        )}
-                      >
-                        <span className="truncate">
-                          {i.name}
-                          {/* "Pisos / drenaje" existe en las dos cámaras. */}
-                          {notDone.some((o) => o.id !== i.id && o.name === i.name) && ` · ${findArea(d.department!, i.areaKey)?.name}`}
-                        </span>
-                        {done && <CircleCheckBig className="size-4 shrink-0" />}
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
+              <IssueChips
+                label="Actividades sin realizar"
+                current={issueCursor}
+                onSelect={(n) => go("issues", n)}
+                items={notDone.map((i) => ({
+                  id: i.id,
+                  // "Pisos / drenaje" existe en las dos cámaras.
+                  label: notDone.some((o) => o.id !== i.id && o.name === i.name) ? `${i.name} · ${findArea(d.department!, i.areaKey)?.name}` : i.name,
+                  done: noteBlocker(noteOf(i)) === null,
+                }))}
+              />
             )}
             <NotDoneCard
               key={issueItem.id}

@@ -402,7 +402,8 @@ export function TempWizard({ data }: { data: TempWizardData }) {
 
   return (
     <div className="mx-auto w-full max-w-5xl pb-[calc(3rem+env(safe-area-inset-bottom))]">
-      <header className="mb-3">
+      {/* Mientras se guarda no se puede cambiar nada: lo que se tocara ya no iría en el registro. */}
+      <header inert={saving} className={cn("mb-3 transition-opacity", saving && "opacity-60")}>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <BackLink href={listHref} className="mb-0">
             Temperaturas
@@ -481,7 +482,7 @@ export function TempWizard({ data }: { data: TempWizardData }) {
         </div>
       )}
 
-      <div key={`step-${d.step}`} className={dir === "forward" ? "step-forward" : "step-back"}>
+      <div key={`step-${d.step}`} inert={saving} className={cn("transition-opacity", dir === "forward" ? "step-forward" : "step-back", saving && "opacity-60")}>
         {d.step === "readings" && (
           <ReadingsStep
             date={d.date}
