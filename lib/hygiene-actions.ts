@@ -4,6 +4,7 @@ import type { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { z } from "./zod-es";
 import { CHEM_SLUG } from "./chemicals";
+import { CLEANING_SLUG } from "./cleaning";
 import { failResult, UserError } from "./errors";
 import { audit } from "./audit";
 import { getModulePerms, requireUser, type CurrentUser } from "./dal";
@@ -41,10 +42,12 @@ async function requireFormAccess(user: CurrentUser, moduleId: string) {
 
 const revalidate = (slug: string) => revalidatePath(`/m/${slug}`, "layout");
 
-/** La lista de trabajadores es la misma para FCAL-02 (módulo 03) y FCAL-27 (módulo 04). */
+/** Formularios que usan la lista de trabajadores: FCAL-02 (módulo 03), FCAL-27 (04) y FCAL-14/15/16 (06). */
+const WORKER_FORMS = [HYGIENE_SLUG, CHEM_SLUG, CLEANING_SLUG];
+
 async function requireWorkerAccess(user: CurrentUser, moduleId: string) {
   const mod = await prisma.module.findUnique({ where: { id: moduleId }, select: { id: true, number: true } });
-  if (!mod || !(moduleHasForm(mod.number, HYGIENE_SLUG) || moduleHasForm(mod.number, CHEM_SLUG))) throw new UserError("Módulo inválido");
+  if (!mod || !WORKER_FORMS.some((slug) => moduleHasForm(mod.number, slug))) throw new UserError("Módulo inválido");
   const perms = await getModulePerms(user, mod.id);
   if (!perms?.canSubmitForms) throw new UserError("No tienes permiso para administrar trabajadores.");
 }

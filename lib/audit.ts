@@ -10,6 +10,8 @@ type AuditInput = {
   summary?: string;
   before?: Prisma.InputJsonValue;
   after?: Prisma.InputJsonValue;
+  /** Solo si el orden exacto importa: por defecto es la hora en que empezó la transacción. */
+  at?: Date;
 };
 
 export function audit(input: AuditInput, tx: Prisma.TransactionClient = prisma) {

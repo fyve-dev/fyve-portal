@@ -39,13 +39,14 @@ export default async function FormsPage() {
                   <ModuleIcon number={f.moduleNumber} className="size-4" />
                   {moduleLabel(f.moduleNumber, f.moduleName)}
                 </div>
-                <div className="grid grid-cols-2 gap-3">
+                {/* Si las dos etiquetas no caben lado a lado, se apilan en vez de desbordar. */}
+                <div className="flex flex-wrap gap-3">
                   {f.canSubmit ? (
-                    <ButtonLink href={f.newHref} variant="brand" size="lg">
+                    <ButtonLink href={f.newHref} variant="brand" size="lg" className="flex-1">
                       <f.icon /> {f.newLabel}
                     </ButtonLink>
                   ) : null}
-                  <ButtonLink href={f.href} variant="secondary" size="lg" className={f.canSubmit ? undefined : "col-span-2"}>
+                  <ButtonLink href={f.href} variant="secondary" size="lg" className="flex-1">
                     <ClipboardList /> Ver registros
                   </ButtonLink>
                 </div>
