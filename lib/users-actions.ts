@@ -196,7 +196,7 @@ export async function saveModuleAccess(input: z.input<typeof moduleAccessSchema>
   if (!parsed.success) return { ok: false, error: "Datos inválidos" };
   try {
     const admin = await requireAdmin();
-    const { userId, rows } = parsed.data;
+    const { userId, rows, catalogs } = parsed.data;
     await prisma.$transaction(async (tx) => {
       const user = await tx.user.findUnique({ where: { id: userId } });
       if (!user) throw new UserError("Usuario no encontrado");
@@ -235,6 +235,24 @@ export async function saveModuleAccess(input: z.input<typeof moduleAccessSchema>
         },
         tx,
       );
+
+      const prev = { canManageProducts: user.canManageProducts, canManageSuppliers: user.canManageSuppliers };
+      if (prev.canManageProducts !== catalogs.canManageProducts || prev.canManageSuppliers !== catalogs.canManageSuppliers) {
+        await tx.user.update({ where: { id: userId }, data: catalogs });
+        const granted = [catalogs.canManageProducts && "Productos", catalogs.canManageSuppliers && "Proveedores"].filter(Boolean);
+        await audit(
+          {
+            userId: admin.id,
+            action: "user.update_catalog_access",
+            entity: "User",
+            entityId: userId,
+            summary: `Actualizó los catálogos que gestiona ${user.username} (${granted.join(" y ") || "ninguno"})`,
+            before: prev,
+            after: catalogs,
+          },
+          tx,
+        );
+      }
     }, { timeout: 15000 });
     revalidatePath("/", "layout");
     return { ok: true };

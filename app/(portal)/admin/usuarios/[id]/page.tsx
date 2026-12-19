@@ -26,6 +26,8 @@ export default async function UserDetailPage({ params }: PageProps<"/admin/usuar
     };
   });
 
+  const catalogs = { canManageProducts: user.canManageProducts, canManageSuppliers: user.canManageSuppliers };
+
   return (
     <>
       <PageHeader
@@ -44,13 +46,13 @@ export default async function UserDetailPage({ params }: PageProps<"/admin/usuar
 
       <div className="grid gap-8 lg:grid-cols-[1fr_20rem] lg:items-start">
         <section className="min-w-0">
-          <h2 className="mb-1">Módulos y permisos</h2>
+          <h2 className="mb-1">Permisos</h2>
           {user.role === "admin" ? (
-            <p className="text-ink-2">Los administradores tienen acceso completo a todos los módulos.</p>
+            <p className="text-ink-2">Los administradores tienen acceso completo a todos los módulos y catálogos.</p>
           ) : (
             <>
-              <p className="mb-4 text-[15px] text-ink-2">Marca lo que esta persona puede hacer en cada módulo. Documentos y Formularios requieren Ver y se eligen por separado. Solo los administradores pueden anular registros.</p>
-              <AccessMatrix key={JSON.stringify(rows)} userId={user.id} initialRows={rows} />
+              <p className="mb-4 text-[15px] text-ink-2">Marca lo que esta persona puede hacer en los catálogos y en cada módulo. Documentos y Formularios requieren Ver y se eligen por separado. Solo los administradores pueden anular registros.</p>
+              <AccessMatrix key={JSON.stringify([rows, catalogs])} userId={user.id} initialRows={rows} initialCatalogs={catalogs} />
             </>
           )}
         </section>

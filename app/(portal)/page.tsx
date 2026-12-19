@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { getAccessibleModules, requireUser } from "@/lib/dal";
 import { loadForms } from "@/lib/explorer";
 import { prisma } from "@/lib/prisma";
+import { cn } from "@/lib/utils";
 import { PageHeader } from "@/components/ui/card";
 
 /** Inicio: solo las páginas principales, en tarjetas grandes (≤ 2 toques a cualquier cosa). */
@@ -13,13 +14,12 @@ export default async function HomePage() {
   const forms = await loadForms(user, modules);
   const firstName = user.name.split(" ")[0];
 
-  const admin = user.isAdmin
-    ? await Promise.all([
-        prisma.user.count({ where: { OR: [{ banned: false }, { banned: null }] } }),
-        prisma.product.count({ where: { active: true } }),
-        prisma.supplier.count({ where: { active: true } }),
-      ])
-    : null;
+  // Administración (admin) o solo los catálogos que esta persona gestiona. null = no se muestra.
+  const [users, products, suppliers] = await Promise.all([
+    user.isAdmin ? prisma.user.count({ where: { OR: [{ banned: false }, { banned: null }] } }) : null,
+    user.canManageProducts ? prisma.product.count({ where: { active: true } }) : null,
+    user.canManageSuppliers ? prisma.supplier.count({ where: { active: true } }) : null,
+  ]);
 
   return (
     <>
@@ -43,36 +43,42 @@ export default async function HomePage() {
         />
       </ul>
 
-      {admin && (
+      {(users !== null || products !== null || suppliers !== null) && (
         <section aria-labelledby="admin-h" className="mt-8">
           <h2 id="admin-h" className="mb-3 px-1 text-[15px] font-semibold text-ink-2">
-            Administración
+            {user.isAdmin ? "Administración" : "Catálogos"}
           </h2>
-          <ul className="grid gap-4 sm:grid-cols-3">
-            <HomeCard
-              href="/admin/usuarios"
-              icon={<Users />}
-              title="Usuarios y permisos"
-              description="Altas, contraseñas y acceso a cada módulo."
-              meta={plural(admin[0], "usuario activo", "usuarios activos")}
-              size="sm"
-            />
-            <HomeCard
-              href="/admin/productos"
-              icon={<Apple />}
-              title="Productos"
-              description="Catálogo de los formularios: nombres, códigos y fotos."
-              meta={plural(admin[1], "producto", "productos")}
-              size="sm"
-            />
-            <HomeCard
-              href="/admin/proveedores"
-              icon={<Truck />}
-              title="Proveedores"
-              description="Datos de contacto, RFC y dirección."
-              meta={plural(admin[2], "proveedor", "proveedores")}
-              size="sm"
-            />
+          <ul className={cn("grid gap-4", user.isAdmin ? "sm:grid-cols-3" : "sm:grid-cols-2")}>
+            {users !== null && (
+              <HomeCard
+                href="/admin/usuarios"
+                icon={<Users />}
+                title="Usuarios y permisos"
+                description="Altas, contraseñas y acceso a cada módulo."
+                meta={plural(users, "usuario activo", "usuarios activos")}
+                size="sm"
+              />
+            )}
+            {products !== null && (
+              <HomeCard
+                href="/admin/productos"
+                icon={<Apple />}
+                title="Productos"
+                description="Catálogo de los formularios: nombres, códigos y fotos."
+                meta={plural(products, "producto", "productos")}
+                size="sm"
+              />
+            )}
+            {suppliers !== null && (
+              <HomeCard
+                href="/admin/proveedores"
+                icon={<Truck />}
+                title="Proveedores"
+                description="Datos de contacto, RFC y dirección."
+                meta={plural(suppliers, "proveedor", "proveedores")}
+                size="sm"
+              />
+            )}
           </ul>
         </section>
       )}

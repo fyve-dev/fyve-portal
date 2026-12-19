@@ -4,7 +4,7 @@ import { headers } from "next/headers";
 import { forbidden, notFound, redirect } from "next/navigation";
 import { auth } from "./auth";
 import { prisma } from "./prisma";
-import { modulePermissions, type ModulePermissions } from "./module-access";
+import { modulePermissions, type CatalogPermissions, type ModulePermissions } from "./module-access";
 
 export type { ModulePermissions } from "./module-access";
 
@@ -15,7 +15,7 @@ export type CurrentUser = {
   role: "admin" | "employee";
   jobTitle: string | null;
   isAdmin: boolean;
-};
+} & CatalogPermissions;
 
 const FULL_ACCESS: ModulePermissions = { canView: true, canUploadDocs: true, canSubmitForms: true };
 
@@ -32,6 +32,8 @@ export const getSessionUser = cache(async (): Promise<CurrentUser | null> => {
     role,
     jobTitle: (u.jobTitle as string | null | undefined) ?? null,
     isAdmin: role === "admin",
+    canManageProducts: role === "admin" || u.canManageProducts === true,
+    canManageSuppliers: role === "admin" || u.canManageSuppliers === true,
   };
 });
 
@@ -45,6 +47,13 @@ export async function requireUser(): Promise<CurrentUser> {
 export async function requireAdmin(): Promise<CurrentUser> {
   const user = await requireUser();
   if (!user.isAdmin) forbidden();
+  return user;
+}
+
+/** Administradores, o empleados con permiso para gestionar ese catálogo. */
+export async function requireCatalog(catalog: "products" | "suppliers"): Promise<CurrentUser> {
+  const user = await requireUser();
+  if (!(catalog === "products" ? user.canManageProducts : user.canManageSuppliers)) forbidden();
   return user;
 }
 

@@ -18,7 +18,7 @@ export async function Sidebar() {
 
   const content = (
     <>
-      <SidebarNav formPrefixes={formPrefixes} isAdmin={user.isAdmin} />
+      <SidebarNav formPrefixes={formPrefixes} isAdmin={user.isAdmin} canManageProducts={user.canManageProducts} canManageSuppliers={user.canManageSuppliers} />
       <UserMenu user={userInfo} />
     </>
   );

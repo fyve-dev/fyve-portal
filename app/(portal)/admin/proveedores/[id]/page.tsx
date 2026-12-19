@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { requireAdmin } from "@/lib/dal";
+import { requireCatalog } from "@/lib/dal";
 import { pick, SUPPLIER_FIELDS } from "@/lib/catalog";
 import { prisma } from "@/lib/prisma";
 import { PageHeader } from "@/components/ui/card";
@@ -12,7 +12,7 @@ export async function generateMetadata({ params }: PageProps<"/admin/proveedores
 }
 
 export default async function SupplierPage({ params }: PageProps<"/admin/proveedores/[id]">) {
-  await requireAdmin();
+  await requireCatalog("suppliers");
   const { id } = await params;
   const s = await prisma.supplier.findUnique({ where: { id }, include: { _count: { select: { entries: true } } } });
   if (!s) notFound();

@@ -1,10 +1,11 @@
 "use client";
 
+import { Apple, Truck } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { saveModuleAccess } from "@/lib/users-actions";
-import { setModulePermission, type ModulePermission, type ModulePermissions } from "@/lib/module-access";
+import { setModulePermission, type CatalogPermissions, type ModulePermission, type ModulePermissions } from "@/lib/module-access";
 import { cn } from "@/lib/utils";
 import { ModuleIcon } from "@/lib/module-icons";
 import { Button } from "@/components/ui/button";
@@ -18,12 +19,22 @@ const COLUMNS: { key: ModulePermission; label: string; help: string }[] = [
   { key: "canSubmitForms", label: "Formularios", help: "Llenar formularios" },
 ];
 
-export function AccessMatrix({ userId, initialRows }: { userId: string; initialRows: Row[] }) {
+const CATALOGS: { key: keyof CatalogPermissions; label: string; help: string; icon: typeof Apple }[] = [
+  { key: "canManageProducts", label: "Productos", help: "Agregar, editar, cambiar fotos y archivar", icon: Apple },
+  { key: "canManageSuppliers", label: "Proveedores", help: "Agregar, editar y archivar. Verá RFC y datos de contacto", icon: Truck },
+];
+
+export function AccessMatrix({ userId, initialRows, initialCatalogs }: { userId: string; initialRows: Row[]; initialCatalogs: CatalogPermissions }) {
   const router = useRouter();
   const [rows, setRows] = useState(initialRows);
   const [savedRows, setSavedRows] = useState(initialRows);
+  const [catalogs, setCatalogs] = useState(initialCatalogs);
+  const [savedCatalogs, setSavedCatalogs] = useState(initialCatalogs);
   const [saving, setSaving] = useState(false);
-  const dirty = useMemo(() => JSON.stringify(rows) !== JSON.stringify(savedRows), [rows, savedRows]);
+  const dirty = useMemo(
+    () => JSON.stringify([rows, catalogs]) !== JSON.stringify([savedRows, savedCatalogs]),
+    [rows, savedRows, catalogs, savedCatalogs],
+  );
 
   function toggle(moduleId: string, key: ModulePermission, value: boolean) {
     setRows((rs) => rs.map((r) => r.moduleId === moduleId ? setModulePermission(r, key, value) : r));
@@ -39,9 +50,10 @@ export function AccessMatrix({ userId, initialRows }: { userId: string; initialR
   async function save() {
     setSaving(true);
     try {
-      const res = await saveModuleAccess({ userId, rows: rows.map(({ moduleId, canView, canUploadDocs, canSubmitForms }) => ({ moduleId, canView, canUploadDocs, canSubmitForms })) });
+      const res = await saveModuleAccess({ userId, catalogs, rows: rows.map(({ moduleId, canView, canUploadDocs, canSubmitForms }) => ({ moduleId, canView, canUploadDocs, canSubmitForms })) });
       if (!res.ok) return toast.error(res.error);
       setSavedRows(rows);
+      setSavedCatalogs(catalogs);
       toast.success("Permisos guardados");
       router.refresh();
     } catch {
@@ -53,6 +65,26 @@ export function AccessMatrix({ userId, initialRows }: { userId: string; initialR
 
   return (
     <div className="min-w-0">
+      <h3 className="mb-2">Catálogos</h3>
+      <Card className="mb-6 divide-y divide-line overflow-clip">
+        {CATALOGS.map(({ key, label, help, icon: Icon }) => (
+          <label key={key} className="pressable flex min-h-16 cursor-pointer items-center gap-3 px-4 py-3 active:bg-ink/[0.05] sm:px-5">
+            <Icon className="size-6 shrink-0 text-ink-3" aria-hidden />
+            <span className="min-w-0 flex-1">
+              <span className="block text-[17px] font-medium">{label}</span>
+              <span className="block text-[15px] text-ink-2">{help}</span>
+            </span>
+            <input
+              type="checkbox"
+              checked={catalogs[key]}
+              disabled={saving}
+              onChange={(e) => setCatalogs((c) => ({ ...c, [key]: e.target.checked }))}
+              className="size-6 shrink-0 cursor-pointer rounded-md accent-brand-500 disabled:cursor-wait"
+            />
+          </label>
+        ))}
+      </Card>
+      <h3 className="mb-2">Módulos</h3>
       <Card className="overflow-clip">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[32rem] text-[15px]">
@@ -115,7 +147,7 @@ export function AccessMatrix({ userId, initialRows }: { userId: string; initialR
         </p>
         <div className="flex w-full flex-wrap gap-2 sm:w-auto">
           {dirty && (
-            <Button size="lg" variant="ghost" onClick={() => setRows(savedRows)} disabled={saving}>Descartar</Button>
+            <Button size="lg" variant="ghost" onClick={() => { setRows(savedRows); setCatalogs(savedCatalogs); }} disabled={saving}>Descartar</Button>
           )}
           <Button size="lg" onClick={save} disabled={!dirty || saving} loading={saving}>
             {saving ? "Guardando…" : "Guardar permisos"}

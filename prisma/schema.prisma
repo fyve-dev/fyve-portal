@@ -15,23 +15,26 @@ datasource db {
 // ───────────────────────── Auth (Better Auth) ─────────────────────────
 
 model User {
-  id              String    @id
-  name            String
-  email           String    @unique
-  emailVerified   Boolean   @default(false)
-  image           String?
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
+  id                 String    @id
+  name               String
+  email              String    @unique
+  emailVerified      Boolean   @default(false)
+  image              String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
   // username plugin
-  username        String?   @unique
-  displayUsername String?
+  username           String?   @unique
+  displayUsername    String?
   // admin plugin — role: "admin" | "employee"; banned = cuenta desactivada
-  role            String    @default("employee")
-  banned          Boolean?  @default(false)
-  banReason       String?
-  banExpires      DateTime?
+  role               String    @default("employee")
+  banned             Boolean?  @default(false)
+  banReason          String?
+  banExpires         DateTime?
   // app fields
-  jobTitle        String?
+  jobTitle           String?
+  // Catálogos que un empleado puede gestionar (los administradores siempre pueden).
+  canManageProducts  Boolean   @default(false)
+  canManageSuppliers Boolean   @default(false)
 
   sessions         Session[]
   accounts         Account[]

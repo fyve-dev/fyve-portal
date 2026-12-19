@@ -4,6 +4,7 @@ import { Apple, ClipboardList, Home, LayoutGrid, Menu, ScrollText, Truck, Users 
 import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import type { CatalogPermissions } from "@/lib/module-access";
 import { cn } from "@/lib/utils";
 import { Spinner } from "@/components/ui/spinner";
 import { RAIL } from "./rail";
@@ -57,7 +58,12 @@ function SectionLabel({ children }: { children: ReactNode }) {
   );
 }
 
-export function SidebarNav({ formPrefixes, isAdmin }: { formPrefixes: string[]; isAdmin: boolean }) {
+export function SidebarNav({
+  formPrefixes,
+  isAdmin,
+  canManageProducts,
+  canManageSuppliers,
+}: { formPrefixes: string[]; isAdmin: boolean } & CatalogPermissions) {
   const pathname = usePathname();
   const inForm = pathname.startsWith("/formularios") || formPrefixes.some((p) => pathname.startsWith(p));
   const inModules = !inForm && (pathname.startsWith("/modulos") || pathname.startsWith("/m/"));
@@ -76,22 +82,30 @@ export function SidebarNav({ formPrefixes, isAdmin }: { formPrefixes: string[]; 
         </li>
       </ul>
 
-      {isAdmin && (
+      {(isAdmin || canManageProducts || canManageSuppliers) && (
         <>
-          <SectionLabel>Administración</SectionLabel>
+          <SectionLabel>{isAdmin ? "Administración" : "Catálogos"}</SectionLabel>
           <ul className="grid gap-0.5">
-            <li>
-              <NavLink href="/admin/usuarios" active={pathname.startsWith("/admin/usuarios")} icon={<Users />} label="Usuarios y permisos" />
-            </li>
-            <li>
-              <NavLink href="/admin/productos" active={pathname.startsWith("/admin/productos")} icon={<Apple />} label="Productos" />
-            </li>
-            <li>
-              <NavLink href="/admin/proveedores" active={pathname.startsWith("/admin/proveedores")} icon={<Truck />} label="Proveedores" />
-            </li>
-            <li>
-              <NavLink href="/admin/auditoria" active={pathname.startsWith("/admin/auditoria")} icon={<ScrollText />} label="Bitácora de cambios" />
-            </li>
+            {isAdmin && (
+              <li>
+                <NavLink href="/admin/usuarios" active={pathname.startsWith("/admin/usuarios")} icon={<Users />} label="Usuarios y permisos" />
+              </li>
+            )}
+            {canManageProducts && (
+              <li>
+                <NavLink href="/admin/productos" active={pathname.startsWith("/admin/productos")} icon={<Apple />} label="Productos" />
+              </li>
+            )}
+            {canManageSuppliers && (
+              <li>
+                <NavLink href="/admin/proveedores" active={pathname.startsWith("/admin/proveedores")} icon={<Truck />} label="Proveedores" />
+              </li>
+            )}
+            {isAdmin && (
+              <li>
+                <NavLink href="/admin/auditoria" active={pathname.startsWith("/admin/auditoria")} icon={<ScrollText />} label="Bitácora de cambios" />
+              </li>
+            )}
           </ul>
         </>
       )}

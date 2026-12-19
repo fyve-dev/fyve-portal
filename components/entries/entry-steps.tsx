@@ -305,7 +305,7 @@ export function ProductStep({
       {searching ? (
         results.length === 0 ? (
           <EmptyState icon={<PackageSearch />} title="Sin resultados">
-            Prueba con otro nombre o con el código. Si el producto no existe, pide al administrador que lo agregue.
+            Prueba con otro nombre o con el código. Si el producto no existe, pide a quien administra el catálogo que lo agregue.
           </EmptyState>
         ) : (
           <ul className={gridCls}>
@@ -421,7 +421,7 @@ export function SupplierStep({
       {searching ? (
         results.length === 0 ? (
           <EmptyState icon={<Truck />} title="Sin resultados">
-            Prueba con otro nombre comercial o código. Si el proveedor no existe, pide al administrador que lo agregue.
+            Prueba con otro nombre comercial o código. Si el proveedor no existe, pide a quien administra el catálogo que lo agregue.
           </EmptyState>
         ) : (
           list(results, "Proveedores")

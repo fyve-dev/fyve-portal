@@ -36,9 +36,9 @@ export async function POST(request: Request) {
 
         const payload = payloadSchema.parse(JSON.parse(clientPayload ?? "{}"));
 
-        // Fotos de productos del catálogo: solo administradores, solo imágenes.
+        // Fotos de productos del catálogo: solo quien gestiona productos, solo imágenes.
         if (payload.kind === "product-photo") {
-          if (!user.isAdmin) throw new UserError("Solo un administrador puede cambiar fotos de productos");
+          if (!user.canManageProducts) throw new UserError("No tienes permiso para cambiar fotos de productos");
           if (!pathname.startsWith(PRODUCT_PHOTO_PREFIX)) throw new UserError("Ruta inválida");
           return {
             allowedContentTypes: PRODUCT_PHOTO_TYPES,

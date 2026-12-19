@@ -1,4 +1,4 @@
-import { requireAdmin } from "@/lib/dal";
+import { requireCatalog } from "@/lib/dal";
 import { prisma } from "@/lib/prisma";
 import { PageHeader } from "@/components/ui/card";
 import { ProductAdmin, type AdminProduct } from "@/components/catalog/product-admin";
@@ -6,7 +6,7 @@ import { ProductAdmin, type AdminProduct } from "@/components/catalog/product-ad
 export const metadata = { title: "Productos" };
 
 export default async function ProductsAdminPage() {
-  await requireAdmin();
+  await requireCatalog("products");
   const products = await prisma.product.findMany({
     orderBy: { name: "asc" },
     select: { id: true, code: true, name: true, photoUrl: true, active: true, updatedAt: true, _count: { select: { entries: true } } },
@@ -25,7 +25,7 @@ export default async function ProductsAdminPage() {
     <>
       <PageHeader
         backHref="/"
-        eyebrow="Administración"
+        eyebrow="Catálogos"
         title="Productos"
         description="Catálogo que aparece en los formularios. Toca un producto para editarlo, agregarle foto o archivarlo."
       />
